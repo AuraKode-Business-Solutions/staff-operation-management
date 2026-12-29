@@ -53,9 +53,16 @@ export function AppShell({
     activeMembership.role === "OWNER" || activeMembership.role === "ADMIN";
   const canImport = canManageOrg || activeMembership.role === "HR_PAYROLL";
   const canViewAudit = canImport;
+  const canManageRosters =
+    canManageOrg ||
+    activeMembership.role === "HR_PAYROLL" ||
+    activeMembership.role === "MANAGER" ||
+    activeMembership.role === "FINANCE";
 
   const navItems = [
     { href: "/employees", label: "Staff", show: true },
+    { href: "/rosters", label: "Rosters", show: canManageRosters },
+    { href: "/schedule", label: "My Schedule", show: true },
     {
       href: "/workplaces",
       label: "Locations",

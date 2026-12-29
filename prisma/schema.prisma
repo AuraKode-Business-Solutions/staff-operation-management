@@ -121,6 +121,37 @@ enum PolicyStatus {
   ARCHIVED
 }
 
+enum ShiftType {
+  FIXED
+  FLEXIBLE
+  ROTATING
+  SPLIT
+  OVERNIGHT
+}
+
+enum RosterStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum AssignmentKind {
+  SHIFT
+  WEEKLY_OFF
+  HOLIDAY
+}
+
+enum SwapStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum NotificationStatus {
+  UNREAD
+  READ
+}
+
 /// Root tenant boundary. RLS scopes reads/writes to `app.current_organization_id`.
 model Organization {
   id               String           @id @default(uuid()) @db.Uuid
@@ -143,7 +174,15 @@ model Organization {
   devices      DeviceRegistration[]
   alternateWorkplaces EmployeeAlternateWorkplace[]
   policyVersions      PolicyVersion[]
-  auditEvents  SystemAuditEvent[]
+  shiftTemplates      ShiftTemplate[]
+  branchHolidays      BranchHoliday[]
+  rosters             Roster[]
+  rosterRevisions     RosterRevision[]
+  shiftAssignments    ShiftAssignment[]
+  shiftAssignmentRevs ShiftAssignmentRevision[]
+  shiftSwapRequests   ShiftSwapRequest[]
+  notifications       Notification[]
+  auditEvents         SystemAuditEvent[]
 
   @@map("organizations")
 }
@@ -186,6 +225,12 @@ model Workplace {
   alternateEmployees  EmployeeAlternateWorkplace[]
   invites             OrganizationInvite[]
   registeredDevices   DeviceRegistration[]
+  shiftTemplates      ShiftTemplate[]
+  branchHolidays      BranchHoliday[]
+  rosters             Roster[]
+  shiftAssignments    ShiftAssignment[]
+  shiftAssignmentRevs ShiftAssignmentRevision[]
+  shiftSwapRequests   ShiftSwapRequest[]
 
   @@unique([organizationId, id], map: "workplaces_org_id_id_key")
   @@unique([organizationId, code], map: "workplaces_org_id_code_key")
@@ -230,6 +275,11 @@ model UserAccount {
   approvedAlternateSites  EmployeeAlternateWorkplace[] @relation("AlternateApprovedBy")
   authoredPolicies        PolicyVersion[]              @relation("PolicyAuthor")
   publishedPolicies       PolicyVersion[]              @relation("PolicyPublisher")
+  createdRosters          Roster[]                     @relation("RosterCreator")
+  publishedRosters        Roster[]                     @relation("RosterPublisher")
+  publishedRosterRevs     RosterRevision[]             @relation("RosterRevPublisher")
+  reviewedSwaps           ShiftSwapRequest[]           @relation("SwapReviewer")
+  notifications           Notification[]
 
   @@map("user_accounts")
 }
@@ -338,6 +388,11 @@ model Employee {
   directReports       Employee[]                   @relation("EmployeeManager")
   invites             OrganizationInvite[]
   alternateWorkplaces EmployeeAlternateWorkplace[]
+  shiftAssignments    ShiftAssignment[]
+  shiftAssignmentRevs ShiftAssignmentRevision[]
+  requestedSwaps      ShiftSwapRequest[]           @relation("SwapRequester")
+  targetSwaps         ShiftSwapRequest[]           @relation("SwapTarget")
+  notifications       Notification[]
 
   @@unique([organizationId, id], map: "employees_org_id_id_key")
   @@unique([organizationId, employeeCode], map: "employees_org_id_code_key")
@@ -476,8 +531,252 @@ model PolicyVersion {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   author       UserAccount  @relation("PolicyAuthor", fields: [authorUserId], references: [id], onDelete: Restrict)
   publishedBy  UserAccount? @relation("PolicyPublisher", fields: [publishedByUserId], references: [id], onDelete: SetNull)
+  shiftTemplates      ShiftTemplate[]
+  shiftAssignments    ShiftAssignment[]
+  shiftAssignmentRevs ShiftAssignmentRevision[]
 
   @@index([organizationId, domain, status, effectiveFrom], map: "policy_versions_org_domain_status_eff_idx")
   @@index([organizationId, domain, scopeType, scopeId], map: "policy_versions_org_domain_scope_idx")
   @@map("policy_versions")
+}
+
+/// Reusable shift definitions (fixed, flexible, rotating, split, overnight) (Phase 4).
+model ShiftTemplate {
+  id                    String    @id @default(uuid()) @db.Uuid
+  organizationId        String    @map("organization_id") @db.Uuid
+  workplaceId           String?   @map("workplace_id") @db.Uuid
+  code                  String
+  name                  String
+  shiftType             ShiftType @map("shift_type")
+  startTime             String    @map("start_time")
+  endTime               String    @map("end_time")
+  crossesMidnight       Boolean   @default(false) @map("crosses_midnight")
+  splitSegments         Json?     @map("split_segments")
+  flexibleWindowMinutes Int?      @map("flexible_window_minutes")
+  minimumHeadcount      Int       @default(1) @map("minimum_headcount")
+  breakMinutes          Int       @default(0) @map("break_minutes")
+  color                 String    @default("teal")
+  policyVersionId       String?   @map("policy_version_id") @db.Uuid
+  isActive              Boolean   @default(true) @map("is_active")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization        Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workplace           Workplace?                @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+  policyVersion       PolicyVersion?            @relation(fields: [policyVersionId], references: [id], onDelete: SetNull)
+  shiftAssignments    ShiftAssignment[]
+  shiftAssignmentRevs ShiftAssignmentRevision[]
+
+  @@unique([organizationId, id], map: "shift_templates_org_id_id_key")
+  @@unique([organizationId, code], map: "shift_templates_org_code_key")
+  @@index([organizationId, workplaceId], map: "shift_templates_org_wp_idx")
+  @@map("shift_templates")
+}
+
+/// Organization-wide or branch-specific holiday calendar (Phase 4).
+model BranchHoliday {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  workplaceId    String?  @map("workplace_id") @db.Uuid
+  holidayDate    DateTime @map("holiday_date") @db.Date
+  name           String
+  isRecurring    Boolean  @default(false) @map("is_recurring")
+  notes          String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workplace    Workplace?   @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, holidayDate], map: "branch_holidays_org_date_idx")
+  @@index([organizationId, workplaceId, holidayDate], map: "branch_holidays_org_wp_date_idx")
+  @@map("branch_holidays")
+}
+
+/// Branch schedule header covering a date range (e.g., 1 or 2 weeks) (Phase 4).
+model Roster {
+  id                    String       @id @default(uuid()) @db.Uuid
+  organizationId        String       @map("organization_id") @db.Uuid
+  workplaceId           String       @map("workplace_id") @db.Uuid
+  name                  String
+  startDate             DateTime     @map("start_date") @db.Date
+  endDate               DateTime     @map("end_date") @db.Date
+  timezone              String
+  status                RosterStatus @default(DRAFT)
+  currentRevision       Int          @default(0) @map("current_revision")
+  hasUnpublishedChanges Boolean      @default(false) @map("has_unpublished_changes")
+  publishedAt           DateTime?    @map("published_at") @db.Timestamptz(3)
+  publishedByUserId     String?      @map("published_by_user_id") @db.Uuid
+  createdByUserId       String       @map("created_by_user_id") @db.Uuid
+  createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization        Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workplace           Workplace                 @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+  createdBy           UserAccount               @relation("RosterCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  publishedBy         UserAccount?              @relation("RosterPublisher", fields: [publishedByUserId], references: [id], onDelete: SetNull)
+  assignments         ShiftAssignment[]
+  revisions           RosterRevision[]
+  shiftAssignmentRevs ShiftAssignmentRevision[]
+
+  @@unique([organizationId, id], map: "rosters_org_id_id_key")
+  @@index([organizationId, workplaceId, startDate], map: "rosters_org_wp_start_idx")
+  @@map("rosters")
+}
+
+/// Immutable header written each time a roster is published or revised (Phase 4).
+model RosterRevision {
+  id                String   @id @default(uuid()) @db.Uuid
+  organizationId    String   @map("organization_id") @db.Uuid
+  rosterId          String   @map("roster_id") @db.Uuid
+  revisionNumber    Int      @map("revision_number")
+  sourceAction      String   @default("PUBLISH") @map("source_action")
+  publishedByUserId String   @map("published_by_user_id") @db.Uuid
+  publishedAt       DateTime @default(now()) @map("published_at") @db.Timestamptz(3)
+  summary           Json     @default("{}")
+  notes             String?
+
+  organization Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  roster       Roster                    @relation(fields: [organizationId, rosterId], references: [organizationId, id], onDelete: Cascade)
+  publishedBy  UserAccount               @relation("RosterRevPublisher", fields: [publishedByUserId], references: [id], onDelete: Restrict)
+  assignments  ShiftAssignmentRevision[]
+
+  @@unique([organizationId, id], map: "roster_revisions_org_id_id_key")
+  @@unique([organizationId, rosterId, revisionNumber], map: "roster_revisions_org_roster_rev_key")
+  @@index([organizationId, rosterId, publishedAt(sort: Desc)], map: "roster_revisions_org_roster_pub_idx")
+  @@map("roster_revisions")
+}
+
+/// Working (editable) shift, weekly off, or holiday assignment inside a roster (Phase 4).
+model ShiftAssignment {
+  id              String         @id @default(uuid()) @db.Uuid
+  organizationId  String         @map("organization_id") @db.Uuid
+  rosterId        String         @map("roster_id") @db.Uuid
+  employeeId      String         @map("employee_id") @db.Uuid
+  workplaceId     String         @map("workplace_id") @db.Uuid
+  workDate        DateTime       @map("work_date") @db.Date
+  kind            AssignmentKind @default(SHIFT)
+  shiftTemplateId String?        @map("shift_template_id") @db.Uuid
+  timezone        String
+  startAtUtc      DateTime?      @map("start_at_utc") @db.Timestamptz(3)
+  endAtUtc        DateTime?      @map("end_at_utc") @db.Timestamptz(3)
+  crossesMidnight Boolean        @default(false) @map("crosses_midnight")
+  shiftName       String?        @map("shift_name")
+  shiftType       ShiftType?     @map("shift_type")
+  startTimeLocal  String?        @map("start_time_local")
+  endTimeLocal    String?        @map("end_time_local")
+  splitSegments   Json?          @map("split_segments")
+  policyVersionId String?        @map("policy_version_id") @db.Uuid
+  notes           String?
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization    Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  roster          Roster             @relation(fields: [organizationId, rosterId], references: [organizationId, id], onDelete: Cascade)
+  employee        Employee           @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+  workplace       Workplace          @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+  shiftTemplate   ShiftTemplate?     @relation(fields: [organizationId, shiftTemplateId], references: [organizationId, id], onDelete: Restrict)
+  policyVersion   PolicyVersion?     @relation(fields: [policyVersionId], references: [id], onDelete: SetNull)
+  requestedSwaps  ShiftSwapRequest[] @relation("SwapRequesterAssignment")
+  targetSwaps     ShiftSwapRequest[] @relation("SwapTargetAssignment")
+
+  @@unique([organizationId, id], map: "shift_assignments_org_id_id_key")
+  @@index([organizationId, rosterId, workDate], map: "shift_assignments_org_roster_date_idx")
+  @@index([organizationId, employeeId, workDate], map: "shift_assignments_org_emp_date_idx")
+  @@map("shift_assignments")
+}
+
+/// Append-only published shift snapshot for historical & Phase 5 attendance resolution (Phase 4).
+model ShiftAssignmentRevision {
+  id                     String         @id @default(uuid()) @db.Uuid
+  organizationId         String         @map("organization_id") @db.Uuid
+  rosterRevisionId       String         @map("roster_revision_id") @db.Uuid
+  rosterId               String         @map("roster_id") @db.Uuid
+  revisionNumber         Int            @map("revision_number")
+  sourceAction           String         @default("PUBLISH") @map("source_action")
+  shiftAssignmentId      String?        @map("shift_assignment_id") @db.Uuid
+  employeeId             String         @map("employee_id") @db.Uuid
+  workplaceId            String         @map("workplace_id") @db.Uuid
+  workDate               DateTime       @map("work_date") @db.Date
+  kind                   AssignmentKind
+  shiftTemplateId        String?        @map("shift_template_id") @db.Uuid
+  timezone               String
+  startAtUtc             DateTime?      @map("start_at_utc") @db.Timestamptz(3)
+  endAtUtc               DateTime?      @map("end_at_utc") @db.Timestamptz(3)
+  crossesMidnight        Boolean        @default(false) @map("crosses_midnight")
+  shiftName              String?        @map("shift_name")
+  shiftType              ShiftType?     @map("shift_type")
+  startTimeLocal         String?        @map("start_time_local")
+  endTimeLocal           String?        @map("end_time_local")
+  splitSegments          Json?          @map("split_segments")
+  policyVersionId        String?        @map("policy_version_id") @db.Uuid
+  resolvedPolicySnapshot Json           @default("{}") @map("resolved_policy_snapshot")
+  publishedAt            DateTime       @default(now()) @map("published_at") @db.Timestamptz(3)
+
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  rosterRevision RosterRevision @relation(fields: [organizationId, rosterRevisionId], references: [organizationId, id], onDelete: Cascade)
+  roster         Roster         @relation(fields: [organizationId, rosterId], references: [organizationId, id], onDelete: Cascade)
+  employee       Employee       @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+  workplace      Workplace      @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+  shiftTemplate  ShiftTemplate? @relation(fields: [organizationId, shiftTemplateId], references: [organizationId, id], onDelete: Restrict)
+  policyVersion  PolicyVersion? @relation(fields: [policyVersionId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, id], map: "shift_assignment_revs_org_id_id_key")
+  @@index([organizationId, employeeId, workDate], map: "shift_assignment_revs_org_emp_date_idx")
+  @@index([organizationId, rosterId, revisionNumber], map: "shift_assignment_revs_org_roster_rev_idx")
+  @@map("shift_assignment_revisions")
+}
+
+/// Employee-to-employee shift swap requests with manager approval (Phase 4).
+model ShiftSwapRequest {
+  id                    String     @id @default(uuid()) @db.Uuid
+  organizationId        String     @map("organization_id") @db.Uuid
+  workplaceId           String     @map("workplace_id") @db.Uuid
+  requesterEmployeeId   String     @map("requester_employee_id") @db.Uuid
+  requesterAssignmentId String     @map("requester_assignment_id") @db.Uuid
+  requesterWorkDate     DateTime   @map("requester_work_date") @db.Date
+  targetEmployeeId      String     @map("target_employee_id") @db.Uuid
+  targetAssignmentId    String     @map("target_assignment_id") @db.Uuid
+  targetWorkDate        DateTime   @map("target_work_date") @db.Date
+  reason                String
+  status                SwapStatus @default(PENDING)
+  reviewedByUserId      String?    @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt            DateTime?  @map("reviewed_at") @db.Timestamptz(3)
+  decisionNote          String?    @map("decision_note")
+  createdAt             DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization        Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workplace           Workplace       @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+  requesterEmployee   Employee        @relation("SwapRequester", fields: [organizationId, requesterEmployeeId], references: [organizationId, id], onDelete: Cascade)
+  requesterAssignment ShiftAssignment @relation("SwapRequesterAssignment", fields: [organizationId, requesterAssignmentId], references: [organizationId, id], onDelete: Cascade)
+  targetEmployee      Employee        @relation("SwapTarget", fields: [organizationId, targetEmployeeId], references: [organizationId, id], onDelete: Cascade)
+  targetAssignment    ShiftAssignment @relation("SwapTargetAssignment", fields: [organizationId, targetAssignmentId], references: [organizationId, id], onDelete: Cascade)
+  reviewedBy          UserAccount?    @relation("SwapReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status, workplaceId], map: "shift_swap_requests_org_status_wp_idx")
+  @@map("shift_swap_requests")
+}
+
+/// In-app notifications for schedule publishes, revisions, and shift swaps (Phase 4).
+model Notification {
+  id              String             @id @default(uuid()) @db.Uuid
+  organizationId  String             @map("organization_id") @db.Uuid
+  recipientUserId String?            @map("recipient_user_id") @db.Uuid
+  employeeId      String?            @map("employee_id") @db.Uuid
+  type            String
+  title           String
+  body            String
+  entityType      String             @map("entity_type")
+  entityId        String             @map("entity_id")
+  status          NotificationStatus @default(UNREAD)
+  readAt          DateTime?          @map("read_at") @db.Timestamptz(3)
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  recipientUser UserAccount? @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
+  employee      Employee?    @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, recipientUserId, status, createdAt(sort: Desc)], map: "notifications_org_user_status_idx")
+  @@map("notifications")
 }
