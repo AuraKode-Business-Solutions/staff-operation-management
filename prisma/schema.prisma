@@ -152,6 +152,52 @@ enum NotificationStatus {
   READ
 }
 
+enum PunchDirection {
+  CLOCK_IN
+  CLOCK_OUT
+}
+
+enum PunchStatus {
+  RECORDED
+  REJECTED
+  NEEDS_REVIEW
+}
+
+enum GeofenceDecision {
+  ACCEPTED_INSIDE
+  ACCEPTED_ALTERNATE
+  OUTSIDE_GEOFENCE
+  NEEDS_REVIEW
+  REMOTE_APPROVED
+  NOT_APPLICABLE
+}
+
+enum LocationStatus {
+  CAPTURED
+  PERMISSION_DENIED
+  UNAVAILABLE
+  NOT_REQUESTED
+}
+
+enum AttendanceSessionStatus {
+  OPEN
+  CLOSED
+  NEEDS_REVIEW
+}
+
+enum AttendanceRequestType {
+  MISSED_CLOCK_IN
+  MISSED_CLOCK_OUT
+  LOCATION_REVIEW
+  UNSCHEDULED_PUNCH
+}
+
+enum AttendanceRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 /// Root tenant boundary. RLS scopes reads/writes to `app.current_organization_id`.
 model Organization {
   id               String           @id @default(uuid()) @db.Uuid
@@ -182,6 +228,9 @@ model Organization {
   shiftAssignmentRevs ShiftAssignmentRevision[]
   shiftSwapRequests   ShiftSwapRequest[]
   notifications       Notification[]
+  attendanceSessions  AttendanceSession[]
+  attendancePunches   AttendancePunchEvent[]
+  attendanceReviews   AttendanceReviewRequest[]
   auditEvents         SystemAuditEvent[]
 
   @@map("organizations")
@@ -231,6 +280,10 @@ model Workplace {
   shiftAssignments    ShiftAssignment[]
   shiftAssignmentRevs ShiftAssignmentRevision[]
   shiftSwapRequests   ShiftSwapRequest[]
+  attendanceSessions  AttendanceSession[]
+  scheduledPunches    AttendancePunchEvent[]    @relation("PunchScheduledWorkplace")
+  matchedPunches      AttendancePunchEvent[]    @relation("PunchMatchedWorkplace")
+  attendanceReviews   AttendanceReviewRequest[]
 
   @@unique([organizationId, id], map: "workplaces_org_id_id_key")
   @@unique([organizationId, code], map: "workplaces_org_id_code_key")
@@ -280,6 +333,7 @@ model UserAccount {
   publishedRosterRevs     RosterRevision[]             @relation("RosterRevPublisher")
   reviewedSwaps           ShiftSwapRequest[]           @relation("SwapReviewer")
   notifications           Notification[]
+  reviewedAttendanceReqs  AttendanceReviewRequest[]    @relation("AttendanceReviewer")
 
   @@map("user_accounts")
 }
@@ -393,6 +447,9 @@ model Employee {
   requestedSwaps      ShiftSwapRequest[]           @relation("SwapRequester")
   targetSwaps         ShiftSwapRequest[]           @relation("SwapTarget")
   notifications       Notification[]
+  attendanceSessions  AttendanceSession[]
+  attendancePunches   AttendancePunchEvent[]
+  attendanceReviews   AttendanceReviewRequest[]
 
   @@unique([organizationId, id], map: "employees_org_id_id_key")
   @@unique([organizationId, employeeCode], map: "employees_org_id_code_key")
@@ -720,6 +777,8 @@ model ShiftAssignmentRevision {
   workplace      Workplace      @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
   shiftTemplate  ShiftTemplate? @relation(fields: [organizationId, shiftTemplateId], references: [organizationId, id], onDelete: Restrict)
   policyVersion  PolicyVersion? @relation(fields: [policyVersionId], references: [id], onDelete: SetNull)
+  attendanceSessions AttendanceSession[]
+  attendancePunches  AttendancePunchEvent[]
 
   @@unique([organizationId, id], map: "shift_assignment_revs_org_id_id_key")
   @@index([organizationId, employeeId, workDate], map: "shift_assignment_revs_org_emp_date_idx")
@@ -779,4 +838,113 @@ model Notification {
 
   @@index([organizationId, recipientUserId, status, createdAt(sort: Desc)], map: "notifications_org_user_status_idx")
   @@map("notifications")
+}
+
+/// Derived employee shift attendance session (Phase 5).
+model AttendanceSession {
+  id                        String                  @id @default(uuid()) @db.Uuid
+  organizationId            String                  @map("organization_id") @db.Uuid
+  employeeId                String                  @map("employee_id") @db.Uuid
+  workplaceId               String                  @map("workplace_id") @db.Uuid
+  workDate                  DateTime                @map("work_date") @db.Date
+  timezone                  String
+  shiftAssignmentRevisionId String?                 @map("shift_assignment_revision_id") @db.Uuid
+  policyVersionId           String?                 @map("policy_version_id") @db.Uuid
+  policySnapshot            Json                    @default("{}") @map("policy_snapshot")
+  status                    AttendanceSessionStatus @default(OPEN)
+  clockInEventId            String?                 @map("clock_in_event_id") @db.Uuid
+  clockInAt                 DateTime?               @map("clock_in_at") @db.Timestamptz(3)
+  clockOutEventId           String?                 @map("clock_out_event_id") @db.Uuid
+  clockOutAt                DateTime?               @map("clock_out_at") @db.Timestamptz(3)
+  isUnscheduled             Boolean                 @default(false) @map("is_unscheduled")
+  hasPendingReview          Boolean                 @default(false) @map("has_pending_review")
+  createdAt                 DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                 DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization  Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee      Employee                  @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+  workplace     Workplace                 @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+  shiftRevision ShiftAssignmentRevision?  @relation(fields: [organizationId, shiftAssignmentRevisionId], references: [organizationId, id], onDelete: Restrict)
+  punches       AttendancePunchEvent[]
+  reviews       AttendanceReviewRequest[]
+
+  @@unique([organizationId, id], map: "attendance_sessions_org_id_id_key")
+  @@index([organizationId, employeeId, workDate(sort: Desc)], map: "attendance_sessions_org_emp_date_idx")
+  @@index([organizationId, employeeId, status], map: "attendance_sessions_org_emp_status_idx")
+  @@map("attendance_sessions")
+}
+
+/// Strictly append-only original clock-in/clock-out punch event (Phase 5).
+model AttendancePunchEvent {
+  id                        String           @id @default(uuid()) @db.Uuid
+  organizationId            String           @map("organization_id") @db.Uuid
+  sessionId                 String?          @map("session_id") @db.Uuid
+  employeeId                String           @map("employee_id") @db.Uuid
+  clientEventId             String           @map("client_event_id")
+  direction                 PunchDirection
+  method                    AttendanceMethod @default(GEOFENCE)
+  punchedAt                 DateTime         @map("punched_at") @db.Timestamptz(3)
+  workDate                  DateTime         @map("work_date") @db.Date
+  timezone                  String
+  scheduledWorkplaceId      String?          @map("scheduled_workplace_id") @db.Uuid
+  matchedWorkplaceId        String?          @map("matched_workplace_id") @db.Uuid
+  shiftAssignmentRevisionId String?          @map("shift_assignment_revision_id") @db.Uuid
+  policyVersionId           String?          @map("policy_version_id") @db.Uuid
+  resolvedPolicySnapshot    Json             @default("{}") @map("resolved_policy_snapshot")
+  locationStatus            LocationStatus   @map("location_status")
+  latitude                  Float?
+  longitude                 Float?
+  accuracyMeters            Float?           @map("accuracy_meters")
+  distanceMeters            Float?           @map("distance_meters")
+  geofenceRadiusMeters      Int?             @map("geofence_radius_meters")
+  maxAccuracyMeters         Int?             @map("max_accuracy_meters")
+  geofenceDecision          GeofenceDecision @map("geofence_decision")
+  punchStatus               PunchStatus      @map("punch_status")
+  decisionReason            String           @map("decision_reason")
+  isSimulatedLocation       Boolean          @default(false) @map("is_simulated_location")
+  createdAt                 DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization       Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  session            AttendanceSession?        @relation(fields: [organizationId, sessionId], references: [organizationId, id], onDelete: Restrict)
+  employee           Employee                  @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+  scheduledWorkplace Workplace?                @relation("PunchScheduledWorkplace", fields: [organizationId, scheduledWorkplaceId], references: [organizationId, id], onDelete: Restrict)
+  matchedWorkplace   Workplace?                @relation("PunchMatchedWorkplace", fields: [organizationId, matchedWorkplaceId], references: [organizationId, id], onDelete: Restrict)
+  shiftRevision      ShiftAssignmentRevision?  @relation(fields: [organizationId, shiftAssignmentRevisionId], references: [organizationId, id], onDelete: Restrict)
+  reviews            AttendanceReviewRequest[]
+
+  @@unique([organizationId, id], map: "attendance_punch_events_org_id_id_key")
+  @@unique([organizationId, employeeId, clientEventId], map: "attendance_punch_events_org_emp_client_key")
+  @@index([organizationId, employeeId, punchedAt(sort: Desc)], map: "attendance_punch_events_org_emp_ts_idx")
+  @@map("attendance_punch_events")
+}
+
+/// Manager review workflow for missed punches and uncertain location events (Phase 5).
+model AttendanceReviewRequest {
+  id               String                  @id @default(uuid()) @db.Uuid
+  organizationId   String                  @map("organization_id") @db.Uuid
+  employeeId       String                  @map("employee_id") @db.Uuid
+  workplaceId      String                  @map("workplace_id") @db.Uuid
+  sessionId        String?                 @map("session_id") @db.Uuid
+  punchEventId     String?                 @map("punch_event_id") @db.Uuid
+  workDate         DateTime                @map("work_date") @db.Date
+  requestType      AttendanceRequestType   @map("request_type")
+  requestedTimeUtc DateTime?               @map("requested_time_utc") @db.Timestamptz(3)
+  employeeNote     String                  @map("employee_note")
+  status           AttendanceRequestStatus @default(PENDING)
+  reviewedByUserId String?                 @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt       DateTime?               @map("reviewed_at") @db.Timestamptz(3)
+  decisionNote     String?                 @map("decision_note")
+  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee              @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+  workplace    Workplace             @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+  session      AttendanceSession?    @relation(fields: [organizationId, sessionId], references: [organizationId, id], onDelete: Restrict)
+  punchEvent   AttendancePunchEvent? @relation(fields: [organizationId, punchEventId], references: [organizationId, id], onDelete: Restrict)
+  reviewedBy   UserAccount?          @relation("AttendanceReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status, workplaceId], map: "attendance_review_reqs_org_status_wp_idx")
+  @@index([organizationId, employeeId, createdAt(sort: Desc)], map: "attendance_review_reqs_org_emp_idx")
+  @@map("attendance_review_requests")
 }

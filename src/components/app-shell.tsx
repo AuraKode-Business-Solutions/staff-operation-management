@@ -58,8 +58,14 @@ export function AppShell({
     activeMembership.role === "HR_PAYROLL" ||
     activeMembership.role === "MANAGER" ||
     activeMembership.role === "FINANCE";
+  const canReviewAttendance =
+    canManageOrg ||
+    activeMembership.role === "HR_PAYROLL" ||
+    activeMembership.role === "MANAGER";
 
   const navItems = [
+    { href: "/attendance", label: "Attendance", show: true },
+    { href: "/attendance/review", label: "Reviews", show: canReviewAttendance },
     { href: "/employees", label: "Staff", show: true },
     { href: "/rosters", label: "Rosters", show: canManageRosters },
     { href: "/schedule", label: "My Schedule", show: true },

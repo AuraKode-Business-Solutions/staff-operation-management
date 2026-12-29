@@ -22,7 +22,8 @@ coverage/
 playwright-report/
 test-results/
 
-# Local PostgreSQL / logs / OS
+# Local PostgreSQL / logs / OS / untracked demo handoffs
 .local-pg/
+*.local.md
 *.log
 .DS_Store

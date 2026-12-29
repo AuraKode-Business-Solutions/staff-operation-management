@@ -1,0 +1,612 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+
+interface WorkplaceSummary {
+  id: string;
+  code: string;
+  name: string;
+  timezone: string;
+  geofenceRadiusMeters: number;
+  latitude: number | null;
+  longitude: number | null;
+  allowRemoteAttendance: boolean;
+}
+
+interface PunchHistoryItem {
+  id: string;
+  direction: "CLOCK_IN" | "CLOCK_OUT";
+  method: string;
+  punchedAt: string;
+  workDate: string;
+  locationStatus: string;
+  distanceMeters: number | null;
+  accuracyMeters: number | null;
+  geofenceRadiusMeters: number | null;
+  geofenceDecision: string;
+  punchStatus: "RECORDED" | "REJECTED" | "NEEDS_REVIEW";
+  decisionReason: string;
+  matchedWorkplace?: { name: string } | null;
+  scheduledWorkplace?: { name: string } | null;
+}
+
+interface ReviewItem {
+  id: string;
+  requestType: string;
+  workDate: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  employeeNote: string;
+  decisionNote: string | null;
+  reviewedBy?: { displayName: string } | null;
+  createdAt: string;
+}
+
+export interface AttendanceClientProps {
+  employeeName: string | null;
+  geofenceEnabled: boolean;
+  workDate: string;
+  timezone: string;
+  isUnscheduled: boolean;
+  shiftNote: string | null;
+  scheduledWorkplace: WorkplaceSummary | null;
+  alternateWorkplaces: Array<{ id: string; name: string; geofenceRadiusMeters: number }>;
+  shift: {
+    shiftName: string | null;
+    startTimeLocal: string | null;
+    endTimeLocal: string | null;
+    crossesMidnight: boolean;
+    revisionNumber: number;
+  } | null;
+  openSession: {
+    id: string;
+    workDate: string;
+    clockInAt: string | null;
+    workplaceName: string;
+    shiftName: string | null;
+    crossesMidnight: boolean;
+  } | null;
+  todaySessionStatus: string | null;
+  history: PunchHistoryItem[];
+  reviews: ReviewItem[];
+}
+
+const STATUS_BADGE: Record<string, string> = {
+  RECORDED: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  NEEDS_REVIEW: "bg-amber-50 text-amber-900 border-amber-200",
+  REJECTED: "bg-red-50 text-red-800 border-red-200",
+};
+
+const REQUEST_LABELS: Record<string, string> = {
+  MISSED_CLOCK_IN: "Missed clock-in",
+  MISSED_CLOCK_OUT: "Missed clock-out",
+  LOCATION_REVIEW: "Location issue",
+  UNSCHEDULED_PUNCH: "Unscheduled punch",
+};
+
+function makeEventId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `evt-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function captureBrowserLocation(): Promise<{
+  locationStatus: "CAPTURED" | "PERMISSION_DENIED" | "UNAVAILABLE";
+  latitude?: number;
+  longitude?: number;
+  accuracyMeters?: number;
+}> {
+  return new Promise((resolve) => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      resolve({ locationStatus: "UNAVAILABLE" });
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        resolve({
+          locationStatus: "CAPTURED",
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracyMeters: pos.coords.accuracy,
+        });
+      },
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) {
+          resolve({ locationStatus: "PERMISSION_DENIED" });
+        } else {
+          resolve({ locationStatus: "UNAVAILABLE" });
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 },
+    );
+  });
+}
+
+export function AttendanceClient(props: AttendanceClientProps) {
+  const router = useRouter();
+  const [submitting, setSubmitting] = useState(false);
+  const [result, setResult] = useState<{
+    punchStatus: "RECORDED" | "REJECTED" | "NEEDS_REVIEW";
+    reason: string;
+    nextAction: string;
+    deduplicated?: boolean;
+    eventId?: string;
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Missed punch / location review form
+  const [showReviewForm, setShowReviewForm] = useState(false);
+  const [reqType, setReqType] = useState<
+    "MISSED_CLOCK_IN" | "MISSED_CLOCK_OUT" | "LOCATION_REVIEW"
+  >("LOCATION_REVIEW");
+  const [reqDate, setReqDate] = useState(props.workDate);
+  const [reqNote, setReqNote] = useState("");
+  const [reqPunchId, setReqPunchId] = useState<string | null>(null);
+  const [reqSubmitting, setReqSubmitting] = useState(false);
+  const [reqNotice, setReqNotice] = useState<string | null>(null);
+
+  if (!props.employeeName || !props.scheduledWorkplace) {
+    return (
+      <div className="mx-auto max-w-xl rounded-lg border border-slate-200 bg-white p-6 text-center">
+        <h1 className="text-xl font-semibold text-slate-900">Attendance</h1>
+        <p className="mt-2 text-sm text-slate-600">
+          Your login isn&apos;t linked to a staff profile yet. Ask your manager
+          to invite your email to a staff profile before clocking in.
+        </p>
+      </div>
+    );
+  }
+
+  const nextDirection: "CLOCK_IN" | "CLOCK_OUT" = props.openSession
+    ? "CLOCK_OUT"
+    : "CLOCK_IN";
+
+  async function handlePunch() {
+    if (submitting) return;
+    setSubmitting(true);
+    setError(null);
+    setResult(null);
+    try {
+      const clientEventId = makeEventId();
+      const loc = await captureBrowserLocation();
+
+      const res = await fetch("/api/v1/attendance/punch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          clientEventId,
+          direction: nextDirection,
+          method: "GEOFENCE",
+          locationStatus: loc.locationStatus,
+          latitude: loc.latitude ?? null,
+          longitude: loc.longitude ?? null,
+          accuracyMeters: loc.accuracyMeters ?? null,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        deduplicated?: boolean;
+        nextAction?: string;
+        event?: {
+          id: string;
+          punchStatus: "RECORDED" | "REJECTED" | "NEEDS_REVIEW";
+          decisionReason: string;
+        };
+        error?: { message?: string };
+      };
+      if (!res.ok || !body.event) {
+        setError(body.error?.message ?? "Could not record your punch. Please try again.");
+        return;
+      }
+
+      setResult({
+        punchStatus: body.event.punchStatus,
+        reason: body.event.decisionReason,
+        nextAction: body.nextAction ?? "",
+        deduplicated: body.deduplicated,
+        eventId: body.event.id,
+      });
+
+      if (body.event.punchStatus === "REJECTED") {
+        setReqType("LOCATION_REVIEW");
+        setReqPunchId(body.event.id);
+      }
+
+      router.refresh();
+    } catch {
+      setError("Network error while sending punch. Please check your connection and retry.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleReviewSubmit(e: FormEvent) {
+    e.preventDefault();
+    setReqSubmitting(true);
+    setError(null);
+    setReqNotice(null);
+    try {
+      const res = await fetch("/api/v1/attendance/requests", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          requestType: reqType,
+          workDate: reqDate,
+          punchEventId: reqPunchId,
+          employeeNote: reqNote.trim(),
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        setError(body.error?.message ?? "Could not send request.");
+        return;
+      }
+      setReqNote("");
+      setReqPunchId(null);
+      setShowReviewForm(false);
+      setReqNotice("Request sent to your manager for review.");
+      router.refresh();
+    } finally {
+      setReqSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-xl space-y-5">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+          Attendance
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Hi {props.employeeName}. Tap the button below to record your shift at{" "}
+          <span className="font-medium text-slate-800">
+            {props.scheduledWorkplace.name}
+          </span>
+          .
+        </p>
+      </div>
+
+      {/* Primary Status & Punch Card */}
+      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+              {props.openSession
+                ? `Active shift · Work date ${props.openSession.workDate}`
+                : `Today · ${props.workDate}`}
+            </p>
+            <p className="mt-1 text-lg font-semibold text-slate-900">
+              {props.openSession
+                ? props.openSession.shiftName ?? "Open shift"
+                : props.shift?.shiftName ??
+                  (props.isUnscheduled ? "No shift published today" : "Scheduled shift")}
+            </p>
+            {props.shift?.startTimeLocal && props.shift?.endTimeLocal && (
+              <p className="text-sm text-slate-600">
+                {props.shift.startTimeLocal}–{props.shift.endTimeLocal}
+                {props.shift.crossesMidnight ? " (ends next day)" : ""} ·{" "}
+                {props.timezone}
+              </p>
+            )}
+          </div>
+          <span
+            className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+              props.openSession
+                ? "bg-emerald-100 text-emerald-800"
+                : props.todaySessionStatus === "CLOSED"
+                  ? "bg-slate-100 text-slate-700"
+                  : "bg-teal-50 text-teal-800"
+            }`}
+          >
+            {props.openSession
+              ? "Clocked in"
+              : props.todaySessionStatus === "CLOSED"
+                ? "Shift complete"
+                : props.todaySessionStatus === "NEEDS_REVIEW"
+                  ? "Pending review"
+                  : "Not clocked in"}
+          </span>
+        </div>
+
+        <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          <p>
+            Check-in area:{" "}
+            <span className="font-medium text-slate-800">
+              {props.openSession
+                ? props.openSession.workplaceName
+                : props.scheduledWorkplace.name}
+            </span>{" "}
+            ({props.scheduledWorkplace.geofenceRadiusMeters} m radius)
+          </p>
+          {props.openSession?.clockInAt && (
+            <p className="mt-0.5">
+              Clocked in at{" "}
+              <span className="font-medium text-slate-800">
+                {new Date(props.openSession.clockInAt).toLocaleTimeString([], {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </span>
+              {props.openSession.crossesMidnight
+                ? " · Overnight clock-out will attach to this shift."
+                : ""}
+            </p>
+          )}
+          {props.alternateWorkplaces.length > 0 && (
+            <p className="mt-0.5">
+              Also approved:{" "}
+              {props.alternateWorkplaces
+                .map((a) => `${a.name} (${a.geofenceRadiusMeters} m)`)
+                .join(", ")}
+            </p>
+          )}
+        </div>
+
+        {props.shiftNote && !props.openSession && (
+          <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            {props.shiftNote}
+          </p>
+        )}
+
+        {!props.geofenceEnabled && (
+          <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Location check-in is currently turned off in Settings. You can still
+            view your history or send a missed-punch request.
+          </p>
+        )}
+
+        <button
+          type="button"
+          disabled={submitting || !props.geofenceEnabled}
+          onClick={() => void handlePunch()}
+          className={`mt-5 w-full rounded-lg px-4 py-3.5 text-base font-semibold text-white shadow-sm transition disabled:cursor-not-allowed disabled:opacity-55 ${
+            nextDirection === "CLOCK_OUT"
+              ? "bg-slate-900 hover:bg-slate-800"
+              : "bg-[var(--accent)] hover:bg-teal-800"
+          }`}
+        >
+          {submitting
+            ? "Checking location..."
+            : nextDirection === "CLOCK_OUT"
+              ? "Clock out"
+              : "Clock in"}
+        </button>
+        <p className="mt-2 text-center text-xs text-slate-500">
+          Your browser will ask for your current location when you tap{" "}
+          {nextDirection === "CLOCK_OUT" ? "Clock out" : "Clock in"}.
+        </p>
+
+        {/* Punch Result Banner */}
+        {result && (
+          <div
+            role="status"
+            className={`mt-4 rounded-lg border px-4 py-3 text-sm ${STATUS_BADGE[result.punchStatus]}`}
+          >
+            <p className="font-semibold">
+              {result.punchStatus === "RECORDED"
+                ? result.deduplicated
+                  ? "Already recorded"
+                  : "Punch recorded"
+                : result.punchStatus === "NEEDS_REVIEW"
+                  ? "Sent for manager review"
+                  : "Punch not recorded — outside area"}
+            </p>
+            <p className="mt-1 text-xs">{result.reason}</p>
+            {result.nextAction && (
+              <p className="mt-1 text-xs font-medium">{result.nextAction}</p>
+            )}
+            {result.punchStatus === "REJECTED" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setReqType("LOCATION_REVIEW");
+                  setReqPunchId(result.eventId ?? null);
+                  setShowReviewForm(true);
+                }}
+                className="mt-2 rounded-md border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-800 hover:bg-red-50"
+              >
+                Request location review
+              </button>
+            )}
+          </div>
+        )}
+
+        {error && (
+          <div
+            role="alert"
+            className="mt-4 rounded-md bg-[var(--err-bg)] px-3 py-2 text-sm text-[var(--err-text)]"
+          >
+            {error}
+          </div>
+        )}
+        {reqNotice && (
+          <div className="mt-4 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900">
+            {reqNotice}
+          </div>
+        )}
+      </div>
+
+      {/* Missed punch / location review toggle */}
+      <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">
+              Missed a punch or had a GPS issue?
+            </h2>
+            <p className="text-xs text-slate-600">
+              Send a quick note for your manager to review.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowReviewForm((v) => !v)}
+            className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            {showReviewForm ? "Close" : "Request review"}
+          </button>
+        </div>
+
+        {showReviewForm && (
+          <form
+            onSubmit={(e) => void handleReviewSubmit(e)}
+            className="mt-4 space-y-3 border-t border-slate-100 pt-4"
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="req-type"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  What happened?
+                </label>
+                <select
+                  id="req-type"
+                  value={reqType}
+                  onChange={(e) =>
+                    setReqType(
+                      e.target.value as
+                        | "MISSED_CLOCK_IN"
+                        | "MISSED_CLOCK_OUT"
+                        | "LOCATION_REVIEW",
+                    )
+                  }
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="LOCATION_REVIEW">Location issue</option>
+                  <option value="MISSED_CLOCK_IN">Missed clock-in</option>
+                  <option value="MISSED_CLOCK_OUT">Missed clock-out</option>
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="req-date"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  Work date
+                </label>
+                <input
+                  id="req-date"
+                  type="date"
+                  required
+                  value={reqDate}
+                  onChange={(e) => setReqDate(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div>
+              <label
+                htmlFor="req-note"
+                className="block text-xs font-medium text-slate-700"
+              >
+                Tell your manager what happened
+              </label>
+              <textarea
+                id="req-note"
+                required
+                rows={2}
+                placeholder="e.g. Phone GPS lost signal inside the back stockroom."
+                value={reqNote}
+                onChange={(e) => setReqNote(e.target.value)}
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={reqSubmitting}
+              className="w-full rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
+            >
+              {reqSubmitting ? "Sending..." : "Send request"}
+            </button>
+          </form>
+        )}
+      </div>
+
+      {/* Review requests status */}
+      {props.reviews.length > 0 && (
+        <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+          <h2 className="text-sm font-semibold text-slate-900">Your requests</h2>
+          <ul className="mt-2 divide-y divide-slate-100 text-xs">
+            {props.reviews.map((r) => (
+              <li key={r.id} className="py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-slate-900">
+                    {REQUEST_LABELS[r.requestType] ?? r.requestType} · {r.workDate}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 font-medium ${
+                      r.status === "APPROVED"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : r.status === "REJECTED"
+                          ? "bg-red-100 text-red-800"
+                          : "bg-amber-100 text-amber-900"
+                    }`}
+                  >
+                    {r.status}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-slate-600">{r.employeeNote}</p>
+                {r.decisionNote && (
+                  <p className="mt-0.5 text-slate-500">
+                    Manager ({r.reviewedBy?.displayName ?? "Reviewer"}):{" "}
+                    {r.decisionNote}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Punch History */}
+      <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <h2 className="text-sm font-semibold text-slate-900">Punch history</h2>
+        {props.history.length === 0 ? (
+          <p className="mt-2 text-xs text-slate-500">
+            No punches yet. Your clock-ins and clock-outs will appear here.
+          </p>
+        ) : (
+          <ul className="mt-2 divide-y divide-slate-100 text-xs">
+            {props.history.map((h) => (
+              <li key={h.id} className="py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-900">
+                    {h.direction === "CLOCK_IN" ? "Clock in" : "Clock out"} ·{" "}
+                    {new Date(h.punchedAt).toLocaleString([], {
+                      month: "short",
+                      day: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${STATUS_BADGE[h.punchStatus]}`}
+                  >
+                    {h.punchStatus === "RECORDED"
+                      ? "Recorded"
+                      : h.punchStatus === "NEEDS_REVIEW"
+                        ? "Needs review"
+                        : "Outside area"}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-slate-600">{h.decisionReason}</p>
+                <p className="mt-0.5 text-slate-400">
+                  Work date {h.workDate}
+                  {h.matchedWorkplace ? ` · ${h.matchedWorkplace.name}` : ""}
+                  {h.distanceMeters !== null
+                    ? ` · ${h.distanceMeters} m`
+                    : ""}
+                  {h.accuracyMeters !== null
+                    ? ` (±${Math.round(h.accuracyMeters)} m)`
+                    : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
