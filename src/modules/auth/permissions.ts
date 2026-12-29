@@ -30,7 +30,14 @@ export type Permission =
   | "policy:write"
   | "policy:publish"
   | "template:manage"
-  | "workplace:alternate:manage";
+  | "workplace:alternate:manage"
+  | "roster:read:all"
+  | "roster:read:branch"
+  | "roster:read:self"
+  | "roster:write"
+  | "roster:holiday:write"
+  | "swap:request"
+  | "swap:review";
 
 const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
   OWNER: [
@@ -55,6 +62,12 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "policy:publish",
     "template:manage",
     "workplace:alternate:manage",
+    "roster:read:all",
+    "roster:read:self",
+    "roster:write",
+    "roster:holiday:write",
+    "swap:request",
+    "swap:review",
   ],
   ADMIN: [
     "org:settings:read",
@@ -77,6 +90,12 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "policy:publish",
     "template:manage",
     "workplace:alternate:manage",
+    "roster:read:all",
+    "roster:read:self",
+    "roster:write",
+    "roster:holiday:write",
+    "swap:request",
+    "swap:review",
   ],
   HR_PAYROLL: [
     "branch:read",
@@ -90,12 +109,19 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "audit:read",
     "policy:read",
     "workplace:alternate:manage",
+    "roster:read:all",
+    "roster:read:self",
+    "roster:write",
+    "roster:holiday:write",
+    "swap:review",
   ],
   FINANCE: [
     "branch:read",
     "department:read",
     "employee:read:all",
     "employee:read:self",
+    "roster:read:all",
+    "roster:read:self",
   ],
   MANAGER: [
     "branch:read",
@@ -104,18 +130,28 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "employee:read:self",
     "employee:export",
     "policy:read",
+    "roster:read:branch",
+    "roster:read:self",
+    "roster:write",
+    "roster:holiday:write",
+    "swap:request",
+    "swap:review",
   ],
   EMPLOYEE: [
     "branch:read",
     "department:read",
     "employee:read:self",
     "policy:read",
+    "roster:read:self",
+    "swap:request",
   ],
   FIELD_REP: [
     "branch:read",
     "department:read",
     "employee:read:self",
     "policy:read",
+    "roster:read:self",
+    "swap:request",
   ],
 };
 
