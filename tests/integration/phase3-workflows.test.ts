@@ -350,4 +350,101 @@ describe("Phase 3 workplaces, templates, effective-dated policies, and capabilit
     expect(actions.has("policy.published")).toBe(true);
     expect(actions.has("workplace.alternate_assigned")).toBe(true);
   });
+
+  it("preserves lunch and clock-in settings when updating only the late allowance", async () => {
+    const owner = await createUser("policy-preserve-owner");
+    const org = await createOrganizationWithOwner(
+      prisma,
+      {
+        name: "Preserve Rules Retail",
+        slug: `preserve-rules-${randomUUID().slice(0, 8)}`,
+        industryTemplate: "RETAIL",
+        timezone: "Asia/Kolkata",
+        currency: "INR",
+        roundingRule: "HALF_UP",
+      },
+      { id: owner.user.id, sessionId: owner.session.id },
+    );
+    createdOrgIds.push(org.id);
+
+    const actor = {
+      userId: owner.user.id,
+      organizationId: org.id,
+      role: "OWNER" as const,
+      workplaceId: null,
+    };
+
+    // Initial org default (v1 seeded from RETAIL template):
+    // ACTUAL_PUNCHES, fixedBreakMinutes=45, methods=[KIOSK, GEOFENCE], allowRemote=false, grace=10
+    const before = await previewResolvedPolicyForActor(prisma, actor, {
+      domain: "ATTENDANCE",
+      date: "2026-12-31",
+    });
+    expect(before.resolved.gracePeriodMinutes).toBe(10);
+    expect(before.resolved.breakHandlingMode).toBe("ACTUAL_PUNCHES");
+    expect(before.resolved.fixedBreakMinutes).toBe(45);
+    expect(before.resolved.permittedAttendanceMethods).toEqual([
+      "KIOSK",
+      "GEOFENCE",
+    ]);
+    expect(before.resolved.allowRemoteAttendance).toBe(false);
+
+    // Owner changes ONLY late allowance (10 -> 20) starting 2027-01-01
+    const draft = await createPolicyDraft(prisma, actor, {
+      domain: "ATTENDANCE",
+      scopeType: "ORGANIZATION",
+      scopeId: null,
+      name: "2027 Late Allowance Update",
+      effectiveFrom: "2027-01-01",
+      rules: { gracePeriodMinutes: 20 },
+    });
+    await publishPolicyDraft(prisma, actor, draft.id, {
+      supersedePrior: true,
+    });
+
+    // Day before stays 10 with original lunch & clock-in settings
+    const dayBefore = await previewResolvedPolicyForActor(prisma, actor, {
+      domain: "ATTENDANCE",
+      date: "2026-12-31",
+    });
+    expect(dayBefore.resolved.gracePeriodMinutes).toBe(10);
+    expect(dayBefore.resolved.breakHandlingMode).toBe("ACTUAL_PUNCHES");
+    expect(dayBefore.resolved.fixedBreakMinutes).toBe(45);
+    expect(dayBefore.resolved.permittedAttendanceMethods).toEqual([
+      "KIOSK",
+      "GEOFENCE",
+    ]);
+
+    // Effective date updates ONLY gracePeriodMinutes and preserves lunch + clock-in settings!
+    const onDate = await previewResolvedPolicyForActor(prisma, actor, {
+      domain: "ATTENDANCE",
+      date: "2027-01-01",
+    });
+    expect(onDate.resolved.gracePeriodMinutes).toBe(20);
+    expect(onDate.resolved.breakHandlingMode).toBe("ACTUAL_PUNCHES");
+    expect(onDate.resolved.fixedBreakMinutes).toBe(45);
+    expect(onDate.resolved.permittedAttendanceMethods).toEqual([
+      "KIOSK",
+      "GEOFENCE",
+    ]);
+    expect(onDate.resolved.allowRemoteAttendance).toBe(false);
+    expect(onDate.sources.breakHandlingMode?.scopeType).toBe("ORGANIZATION");
+    expect(onDate.sources.permittedAttendanceMethods?.scopeType).toBe(
+      "ORGANIZATION",
+    );
+
+    const audit = await listAuditEventsForActor(prisma, actor);
+    const pubEvent = audit.find((a) => a.action === "policy.published");
+    const carried =
+      ((pubEvent?.metadata as { carriedForwardFields?: string[] } | null)
+        ?.carriedForwardFields ?? []);
+    expect(carried).toEqual(
+      expect.arrayContaining([
+        "breakHandlingMode",
+        "fixedBreakMinutes",
+        "permittedAttendanceMethods",
+        "allowRemoteAttendance",
+      ]),
+    );
+  });
 });

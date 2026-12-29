@@ -27,17 +27,27 @@ export interface AppShellProps {
   children: ReactNode;
 }
 
+const ROLE_LABELS: Record<OrganizationRole, string> = {
+  OWNER: "Owner",
+  ADMIN: "Admin",
+  MANAGER: "Branch manager",
+  HR_PAYROLL: "HR & payroll",
+  FINANCE: "Finance",
+  EMPLOYEE: "Team member",
+  FIELD_REP: "Field rep",
+};
+
 export function AppShell({
   user,
   activeMembership,
   memberships,
-  enabledCapabilities,
   children,
 }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState<string | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const canManageOrg =
     activeMembership.role === "OWNER" || activeMembership.role === "ADMIN";
@@ -45,14 +55,18 @@ export function AppShell({
   const canViewAudit = canImport;
 
   const navItems = [
-    { href: "/employees", label: "Staff Directory", show: true },
-    { href: "/workplaces", label: "Workplaces", show: canManageOrg || activeMembership.role === "MANAGER" },
-    { href: "/policies", label: "Policies", show: true },
-    { href: "/templates", label: "Templates", show: canManageOrg },
-    { href: "/employees/import", label: "CSV Import", show: canImport },
+    { href: "/employees", label: "Staff", show: true },
+    {
+      href: "/workplaces",
+      label: "Locations",
+      show: canManageOrg || activeMembership.role === "MANAGER",
+    },
+    { href: "/policies", label: "Attendance Rules", show: true },
+    { href: "/templates", label: "Business Presets", show: canManageOrg },
     { href: "/invites", label: "Invites", show: canManageOrg },
-    { href: "/settings", label: "Organization", show: canManageOrg },
-    { href: "/audit", label: "Audit Log", show: canViewAudit },
+    { href: "/employees/import", label: "Import CSV", show: canImport },
+    { href: "/settings", label: "Settings", show: canManageOrg },
+    { href: "/audit", label: "History", show: canViewAudit },
   ].filter((i) => i.show);
 
   async function handleOrgSwitch(nextOrgId: string) {
@@ -69,10 +83,11 @@ export function AppShell({
         const body = (await res.json().catch(() => ({}))) as {
           error?: { message?: string };
         };
-        setSwitchError(body.error?.message ?? "Failed to switch organization.");
+        setSwitchError(
+          body.error?.message ?? "Could not switch business. Please try again.",
+        );
         return;
       }
-      // Always redirect to /employees after switch so stale record URLs from prior org never linger.
       window.location.assign("/employees");
     } finally {
       setSwitching(false);
@@ -87,17 +102,27 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-[var(--surface-subtle)]">
-      <header className="border-b border-[var(--border)] bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex flex-wrap items-center gap-4">
+      <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 md:hidden"
+            >
+              {mobileMenuOpen ? "Close" : "Menu"}
+            </button>
+
             <Link
               href="/employees"
-              className="text-base font-semibold tracking-tight text-slate-900"
+              className="whitespace-nowrap text-sm font-semibold tracking-tight text-slate-900 sm:text-base"
             >
               Staff Operations
             </Link>
 
-            <div className="flex items-center gap-2">
+            <div className="hidden min-w-0 items-center gap-2 sm:flex">
               <label htmlFor="org-switcher" className="sr-only">
                 Active organization
               </label>
@@ -107,28 +132,28 @@ export function AppShell({
                 disabled={switching}
                 value={activeMembership.organizationId}
                 onChange={(e) => void handleOrgSwitch(e.target.value)}
-                className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-900 focus:border-[var(--accent)] focus:outline-none"
+                className="max-w-[240px] truncate rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-900 focus:border-[var(--accent)] focus:outline-none"
               >
                 {memberships.map((m) => (
                   <option key={m.organizationId} value={m.organizationId}>
-                    {m.organizationName} ({m.role})
+                    {m.organizationName} ({ROLE_LABELS[m.role]})
                   </option>
                 ))}
               </select>
               <Link
                 href="/onboarding"
-                className="rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="whitespace-nowrap rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
-                + New Org
+                + New business
               </Link>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 text-sm">
-            <div className="text-right leading-tight">
+          <div className="flex items-center gap-2.5 text-sm">
+            <div className="hidden text-right leading-tight sm:block">
               <p className="font-medium text-slate-900">{user.displayName}</p>
               <p className="text-xs text-slate-500">
-                {activeMembership.role}
+                {ROLE_LABELS[activeMembership.role]}
                 {activeMembership.workplaceName
                   ? ` · ${activeMembership.workplaceName}`
                   : ""}
@@ -137,60 +162,102 @@ export function AppShell({
             <button
               type="button"
               onClick={() => void handleSignOut()}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="whitespace-nowrap rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:px-3"
             >
               Sign out
             </button>
           </div>
         </div>
 
+        {/* Mobile org switcher bar */}
+        <div className="border-t border-slate-100 px-4 py-2 sm:hidden">
+          <select
+            aria-label="Switch business"
+            disabled={switching}
+            value={activeMembership.organizationId}
+            onChange={(e) => void handleOrgSwitch(e.target.value)}
+            className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900"
+          >
+            {memberships.map((m) => (
+              <option key={m.organizationId} value={m.organizationId}>
+                {m.organizationName} ({ROLE_LABELS[m.role]})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Desktop navigation */}
         <nav
           aria-label="Primary navigation"
-          className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 overflow-x-auto border-t border-slate-100 px-4 py-2 sm:px-6"
+          className="mx-auto hidden max-w-6xl gap-1 border-t border-slate-100 px-4 py-1.5 sm:px-6 md:flex"
         >
-          <div className="flex gap-1">
-            {navItems.map((item) => {
-              const active =
-                pathname === item.href ||
-                (item.href !== "/employees" && pathname.startsWith(item.href));
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={cn(
-                    "whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-                    active
-                      ? "bg-teal-50 text-[var(--accent)]"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </div>
-
-          {enabledCapabilities && enabledCapabilities.length > 0 && (
-            <div
-              aria-label="Enabled modules"
-              className="hidden items-center gap-1.5 md:flex"
-            >
-              {enabledCapabilities.slice(0, 5).map((cap) => (
-                <span
-                  key={cap}
-                  className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-600"
-                >
-                  {cap}
-                </span>
-              ))}
-              {enabledCapabilities.length > 5 && (
-                <span className="text-[10px] text-slate-500">
-                  +{enabledCapabilities.length - 5}
-                </span>
-              )}
-            </div>
-          )}
+          {navItems.map((item) => {
+            const active =
+              pathname === item.href ||
+              (item.href !== "/employees" && pathname.startsWith(item.href));
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  "whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                  active
+                    ? "bg-teal-50 text-[var(--accent)]"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+                )}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
         </nav>
+
+        {/* Mobile drawer navigation */}
+        {mobileMenuOpen && (
+          <nav
+            aria-label="Mobile navigation"
+            className="border-t border-slate-100 bg-white px-4 py-3 md:hidden"
+          >
+            <div className="mb-3 border-b border-slate-100 pb-2 text-xs text-slate-600">
+              <p className="font-medium text-slate-900">{user.displayName}</p>
+              <p>
+                {ROLE_LABELS[activeMembership.role]}
+                {activeMembership.workplaceName
+                  ? ` · ${activeMembership.workplaceName}`
+                  : ""}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {navItems.map((item) => {
+                const active =
+                  pathname === item.href ||
+                  (item.href !== "/employees" && pathname.startsWith(item.href));
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={cn(
+                      "rounded-md px-3 py-2 text-sm font-medium",
+                      active
+                        ? "bg-teal-50 text-[var(--accent)]"
+                        : "text-slate-700 hover:bg-slate-100",
+                    )}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+              <Link
+                href="/onboarding"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-md border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700"
+              >
+                + New business
+              </Link>
+            </div>
+          </nav>
+        )}
 
         {switchError && (
           <div
@@ -202,7 +269,9 @@ export function AppShell({
         )}
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+        {children}
+      </main>
     </div>
   );
 }

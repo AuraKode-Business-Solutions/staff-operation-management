@@ -53,6 +53,8 @@ export const createPolicyDraftSchema = z.object({
   domain: z.enum(POLICY_DOMAINS).default("ATTENDANCE"),
   scopeType: z.enum(SCOPE_TYPES),
   scopeId: z.string().uuid().optional().nullable(),
+  /** Optional published/draft policy to inherit existing values from when editing a rule. */
+  basePolicyId: z.string().uuid().optional().nullable(),
   name: z.string().trim().min(2).max(120),
   effectiveFrom: z.string().regex(ISO_DATE_RE, "Use YYYY-MM-DD."),
   effectiveTo: z.string().regex(ISO_DATE_RE, "Use YYYY-MM-DD.").optional().nullable(),
@@ -69,6 +71,11 @@ export const updatePolicyDraftSchema = z.object({
 export const publishPolicySchema = z.object({
   /** When true, caps an earlier open-ended published policy at effectiveFrom - 1 day. */
   supersedePrior: z.boolean().optional().default(false),
+  /**
+   * When false (default), unspecified fields in the draft are preserved from the superseded
+   * prior published policy so editing one field never silently drops lunch or clock-in rules.
+   */
+  resetUnspecifiedFields: z.boolean().optional().default(false),
 });
 
 export const previewPolicyQuerySchema = z.object({
@@ -224,8 +231,30 @@ export async function createPolicyDraft(
   const validatedRules = validateRulesForDomain(data.domain, data.rules);
 
   return withTenantContext(prisma, actor.organizationId, async (tx) => {
+    let mergedRules = validatedRules;
+    if (data.basePolicyId) {
+      const basePolicy = await tx.policyVersion.findFirst({
+        where: {
+          id: data.basePolicyId,
+          organizationId: actor.organizationId,
+          domain: data.domain,
+          scopeType: data.scopeType,
+          scopeId,
+        },
+        select: { rules: true },
+      });
+      if (!basePolicy) {
+        throw new AppError(
+          "NOT_FOUND",
+          "The base rule you are editing could not be found in this scope.",
+        );
+      }
+      const priorRules = (basePolicy.rules as Record<string, unknown> | null) ?? {};
+      mergedRules = { ...priorRules, ...validatedRules };
+    }
+
     const caps = await getCapabilityMapTx(tx, actor.organizationId);
-    checkPolicyCapabilities(caps, data.domain, validatedRules);
+    checkPolicyCapabilities(caps, data.domain, mergedRules);
 
     // Verify scope entity belongs to the active organization (tenant safety).
     if (data.scopeType === "WORKPLACE" && scopeId) {
@@ -276,7 +305,7 @@ export async function createPolicyDraft(
         status: "DRAFT",
         effectiveFrom: effectiveFromDate,
         effectiveTo: effectiveToDate,
-        rules: validatedRules as Prisma.InputJsonValue,
+        rules: mergedRules as Prisma.InputJsonValue,
         authorUserId: actor.userId,
       },
     });
@@ -384,7 +413,7 @@ export async function publishPolicyDraft(
   prisma: PrismaClient,
   actor: ActorScope,
   policyId: string,
-  options: { supersedePrior?: boolean } = {},
+  options: { supersedePrior?: boolean; resetUnspecifiedFields?: boolean } = {},
   correlationId?: string,
 ) {
   assertPermission(actor.role, "policy:publish");
@@ -403,12 +432,9 @@ export async function publishPolicyDraft(
       );
     }
 
-    const caps = await getCapabilityMapTx(tx, actor.organizationId);
-    checkPolicyCapabilities(
-      caps,
-      draft.domain,
-      (draft.rules as Record<string, unknown> | null) ?? {},
-    );
+    const draftRules = (draft.rules as Record<string, unknown> | null) ?? {};
+    const finalRules: Record<string, unknown> = { ...draftRules };
+    const carriedForwardFields: string[] = [];
 
     const draftFrom = draft.effectiveFrom.toISOString().slice(0, 10);
     const draftTo = draft.effectiveTo
@@ -424,6 +450,7 @@ export async function publishPolicyDraft(
         scopeId: draft.scopeId,
         status: "PUBLISHED",
       },
+      orderBy: { effectiveFrom: "desc" },
     });
 
     for (const peer of publishedPeers) {
@@ -435,6 +462,15 @@ export async function publishPolicyDraft(
       if (dateRangesOverlap(draftFrom, draftTo, peerFrom, peerTo)) {
         // Explicit future-dated superseding: only allowed when peer is open-ended AND starts strictly earlier.
         if (options.supersedePrior && peerTo === null && peerFrom < draftFrom) {
+          if (!options.resetUnspecifiedFields) {
+            const peerRules = (peer.rules as Record<string, unknown> | null) ?? {};
+            for (const [k, v] of Object.entries(peerRules)) {
+              if (finalRules[k] === undefined) {
+                finalRules[k] = v;
+                carriedForwardFields.push(k);
+              }
+            }
+          }
           const capped = dayBeforeIso(draftFrom);
           await tx.policyVersion.update({
             where: { id: peer.id },
@@ -443,7 +479,7 @@ export async function publishPolicyDraft(
         } else {
           throw new AppError(
             "POLICY_AMBIGUOUS",
-            `Publishing conflicts with existing published policy "${peer.name}" (v${peer.version}, ${peerFrom} to ${peerTo ?? "open"}). Adjust dates or explicitly supersede an earlier open-ended version.`,
+            `This change overlaps with "${peer.name}" (v${peer.version}, active ${peerFrom} to ${peerTo ?? "ongoing"}). Choose a later start date or turn on "Replace earlier rule from the new start date".`,
             {
               conflictingPolicyId: peer.id,
               conflictingVersion: peer.version,
@@ -455,9 +491,14 @@ export async function publishPolicyDraft(
       }
     }
 
+    // Validate capabilities against the final merged rule set before publishing.
+    const caps = await getCapabilityMapTx(tx, actor.organizationId);
+    checkPolicyCapabilities(caps, draft.domain, finalRules);
+
     const published = await tx.policyVersion.update({
       where: { id: draft.id },
       data: {
+        rules: finalRules as Prisma.InputJsonValue,
         status: "PUBLISHED",
         publishedByUserId: actor.userId,
         publishedAt: new Date(),
@@ -479,6 +520,8 @@ export async function publishPolicyDraft(
         effectiveFrom: draftFrom,
         effectiveTo: draftTo,
         supersededPrior: Boolean(options.supersedePrior),
+        resetUnspecifiedFields: Boolean(options.resetUnspecifiedFields),
+        carriedForwardFields,
       },
       correlationId,
     });

@@ -21,12 +21,15 @@ test("Phase 2 full vertical workflow and scope enforcement via UI, API, and dire
   await ownerPage.getByRole("button", { name: "Create account" }).click();
   await ownerPage.waitForURL("**/onboarding");
 
-  await ownerPage.getByLabel("Organization name").fill(`E2E Retail ${runId}`);
-  await ownerPage.getByLabel("Slug").fill(`e2e-retail-${runId}`);
-  await ownerPage.getByRole("button", { name: "Create organization" }).click();
-  await ownerPage.waitForURL("**/settings");
+  await ownerPage.getByLabel("Business name").fill(`E2E Retail ${runId}`);
+  await ownerPage.getByLabel("What kind of business is this?").selectOption("RETAIL");
+  await ownerPage.getByText(/Advanced settings/).click();
+  await ownerPage.getByLabel("Short web address (slug)").fill(`e2e-retail-${runId}`);
+  await ownerPage.getByRole("button", { name: "Create business" }).click();
+  await ownerPage.waitForURL("**/workplaces");
 
-  // Add Branch A and Branch B
+  // Add Branch A and Branch B on /settings (verifying both paths work)
+  await ownerPage.goto("/settings");
   await ownerPage.getByLabel("Branch code").fill("BR-A");
   await ownerPage.getByLabel("Branch name").fill("Branch Alpha");
   await ownerPage.getByRole("button", { name: "Add branch" }).click();
@@ -58,9 +61,7 @@ test("Phase 2 full vertical workflow and scope enforcement via UI, API, and dire
     },
   });
   expect(empARes.status()).toBe(201);
-  const empA = (
-    (await empARes.json()) as { employee: { id: string } }
-  ).employee;
+  const empA = ((await empARes.json()) as { employee: { id: string } }).employee;
 
   const empBRes = await ownerPage.request.post("/api/v1/employees", {
     data: {
@@ -73,19 +74,21 @@ test("Phase 2 full vertical workflow and scope enforcement via UI, API, and dire
     },
   });
   expect(empBRes.status()).toBe(201);
-  const empB = (
-    (await empBRes.json()) as { employee: { id: string } }
-  ).employee;
+  const empB = ((await empBRes.json()) as { employee: { id: string } }).employee;
 
   await ownerPage.goto("/employees");
-  await expect(ownerPage.getByText("Alpha Associate")).toBeVisible();
-  await expect(ownerPage.getByText("Beta Associate")).toBeVisible();
+  await expect(
+    ownerPage.getByRole("link", { name: "Alpha Associate" }),
+  ).toBeVisible();
+  await expect(
+    ownerPage.getByRole("link", { name: "Beta Associate" }),
+  ).toBeVisible();
 
   // Invite Manager scoped to Branch A via UI
   await ownerPage.goto("/invites");
-  await ownerPage.getByLabel("Email").fill(managerEmail);
-  await ownerPage.getByLabel("Role").selectOption("MANAGER");
-  await ownerPage.getByLabel("Assigned branch (for scope)").selectOption(branchA.id);
+  await ownerPage.getByLabel("Email address").fill(managerEmail);
+  await ownerPage.getByLabel("What should they be able to access?").selectOption("MANAGER");
+  await ownerPage.getByLabel("Assigned location").selectOption(branchA.id);
   await ownerPage.getByRole("button", { name: "Create invite link" }).click();
   const mgrInviteLink = (
     await ownerPage.locator("code").first().innerText()
@@ -118,7 +121,9 @@ test("Phase 2 full vertical workflow and scope enforcement via UI, API, and dire
   await mgrPage.getByRole("button", { name: "Accept invitation" }).click();
   await mgrPage.waitForURL("**/employees");
 
-  await expect(mgrPage.getByText("Alpha Associate")).toBeVisible();
+  await expect(
+    mgrPage.getByRole("link", { name: "Alpha Associate" }),
+  ).toBeVisible();
   await expect(mgrPage.getByText("Beta Associate")).not.toBeVisible();
 
   // Direct API & URL scope checks for Manager against Branch B employee
@@ -191,10 +196,11 @@ test("Phase 2 full vertical workflow and scope enforcement via UI, API, and dire
 
   // --- 6. Owner creates Org 2 and switches — loses access to Org 1 records ---
   await ownerPage.goto("/onboarding");
-  await ownerPage.getByLabel("Organization name").fill(`E2E Office ${runId}`);
-  await ownerPage.getByLabel("Slug").fill(`e2e-office-${runId}`);
-  await ownerPage.getByRole("button", { name: "Create organization" }).click();
-  await ownerPage.waitForURL("**/settings");
+  await ownerPage.getByLabel("Business name").fill(`E2E Office ${runId}`);
+  await ownerPage.getByText(/Advanced settings/).click();
+  await ownerPage.getByLabel("Short web address (slug)").fill(`e2e-office-${runId}`);
+  await ownerPage.getByRole("button", { name: "Create business" }).click();
+  await ownerPage.waitForURL("**/workplaces");
 
   // Direct API & URL to Org 1's employee MUST return 404 while active org is Org 2
   const crossOrgApi = await ownerPage.request.get(`/api/v1/employees/${empA.id}`);

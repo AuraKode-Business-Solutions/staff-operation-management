@@ -26,7 +26,31 @@ interface AlternateRow {
   reason: string | null;
 }
 
+const METHOD_LABELS: Record<string, string> = {
+  GEOFENCE: "Phone location (GPS)",
+  KIOSK: "Counter tablet (Kiosk)",
+  REMOTE: "Remote / work from home",
+  FIELD_VISIT: "Customer site visit",
+};
+
+const TYPE_LABELS: Record<string, string> = {
+  OFFICE: "Office",
+  RETAIL_BRANCH: "Retail branch",
+  WAREHOUSE: "Warehouse",
+  FIELD_TERRITORY: "Field sales area",
+  CUSTOMER_SITE: "Customer site",
+};
+
 const ALL_METHODS = ["GEOFENCE", "KIOSK", "REMOTE", "FIELD_VISIT"] as const;
+
+function makeCodeFromName(name: string): string {
+  const cleaned = name
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 12);
+  return cleaned.length >= 2 ? cleaned : "SITE-1";
+}
 
 export function WorkplacesClient({
   workplaces,
@@ -44,7 +68,9 @@ export function WorkplacesClient({
   capabilities: Record<string, boolean>;
 }) {
   const router = useRouter();
+  const [showAdd, setShowAdd] = useState(workplaces.length === 0);
   const [code, setCode] = useState("");
+  const [codeEdited, setCodeEdited] = useState(false);
   const [name, setName] = useState("");
   const [type, setType] = useState("OFFICE");
   const [timezone, setTimezone] = useState("Asia/Kolkata");
@@ -54,15 +80,7 @@ export function WorkplacesClient({
   const [allowRemote, setAllowRemote] = useState(false);
   const [methods, setMethods] = useState<string[]>(["GEOFENCE"]);
 
-  const [altEmpId, setAltEmpId] = useState(employees[0]?.id ?? "");
-  const [altWpId, setAltWpId] = useState(workplaces[0]?.id ?? "");
-  const [altReason, setAltReason] = useState("");
-
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  // Inline edit state for existing workplaces
+  // Edit existing location state
   const [editingWp, setEditingWp] = useState<WorkplaceRow | null>(null);
   const [editName, setEditName] = useState("");
   const [editTimezone, setEditTimezone] = useState("Asia/Kolkata");
@@ -71,6 +89,21 @@ export function WorkplacesClient({
   const [editLng, setEditLng] = useState("");
   const [editRemote, setEditRemote] = useState(false);
   const [editMethods, setEditMethods] = useState<string[]>(["GEOFENCE"]);
+
+  // Authorized extra work locations
+  const [altEmpId, setAltEmpId] = useState(employees[0]?.id ?? "");
+  const [altWpId, setAltWpId] = useState(workplaces[0]?.id ?? "");
+  const [altReason, setAltReason] = useState("");
+
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  function toggleMethod(method: string) {
+    setMethods((prev) =>
+      prev.includes(method) ? prev.filter((m) => m !== method) : [...prev, method],
+    );
+  }
 
   function startEditWorkplace(wp: WorkplaceRow) {
     setEditingWp(wp);
@@ -91,64 +124,33 @@ export function WorkplacesClient({
     );
   }
 
-  async function handleSaveEdit(e: FormEvent) {
-    e.preventDefault();
-    if (!editingWp) return;
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      const res = await fetch(`/api/v1/workplaces/${editingWp.id}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          name: editName.trim(),
-          timezone: editTimezone.trim(),
-          geofenceRadiusMeters: Number(editRadius),
-          latitude: editLat.trim() ? Number(editLat) : null,
-          longitude: editLng.trim() ? Number(editLng) : null,
-          allowRemoteAttendance: editRemote,
-          permittedAttendanceMethods: editMethods,
-        }),
-      });
-      const body = (await res.json().catch(() => ({}))) as {
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        setError(body.error?.message ?? "Failed to update workplace.");
-        return;
-      }
-      setMessage(`Updated ${editName.trim()}.`);
-      setEditingWp(null);
-      router.refresh();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function toggleMethod(method: string) {
-    setMethods((prev) =>
-      prev.includes(method) ? prev.filter((m) => m !== method) : [...prev, method],
-    );
-  }
-
   async function handleCreateWorkplace(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     setMessage(null);
+    const hasLat = lat.trim() !== "";
+    const hasLng = lng.trim() !== "";
+    if (hasLat !== hasLng) {
+      setError(
+        "Enter both latitude and longitude under Advanced settings, or leave both blank for now.",
+      );
+      setBusy(false);
+      return;
+    }
+
     try {
       const res = await fetch("/api/v1/workplaces", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          code: code.trim().toUpperCase(),
+          code: (code || makeCodeFromName(name)).trim().toUpperCase(),
           name: name.trim(),
           type,
           timezone: timezone.trim(),
           geofenceRadiusMeters: Number(radius),
-          latitude: lat.trim() ? Number(lat) : null,
-          longitude: lng.trim() ? Number(lng) : null,
+          latitude: hasLat ? Number(lat) : null,
+          longitude: hasLng ? Number(lng) : null,
           allowRemoteAttendance: allowRemote,
           permittedAttendanceMethods: methods,
         }),
@@ -157,14 +159,64 @@ export function WorkplacesClient({
         error?: { message?: string };
       };
       if (!res.ok) {
-        setError(body.error?.message ?? "Failed to create workplace.");
+        setError(
+          body.error?.message ??
+            "Could not save this location. Check the radius (10–5000 m) and try again.",
+        );
         return;
       }
       setCode("");
+      setCodeEdited(false);
       setName("");
       setLat("");
       setLng("");
-      setMessage("Workplace created.");
+      setShowAdd(false);
+      setMessage("Location added.");
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSaveEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!editingWp) return;
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    const hasLat = editLat.trim() !== "";
+    const hasLng = editLng.trim() !== "";
+    if (hasLat !== hasLng) {
+      setError(
+        "Enter both latitude and longitude under Advanced settings, or clear both.",
+      );
+      setBusy(false);
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/v1/workplaces/${editingWp.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: editName.trim(),
+          timezone: editTimezone.trim(),
+          geofenceRadiusMeters: Number(editRadius),
+          latitude: hasLat ? Number(editLat) : null,
+          longitude: hasLng ? Number(editLng) : null,
+          allowRemoteAttendance: editRemote,
+          permittedAttendanceMethods: editMethods,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        setError(body.error?.message ?? "Could not update this location.");
+        return;
+      }
+      setMessage(`Saved changes to ${editName.trim()}.`);
+      setEditingWp(null);
       router.refresh();
     } finally {
       setBusy(false);
@@ -190,11 +242,11 @@ export function WorkplacesClient({
         error?: { message?: string };
       };
       if (!res.ok) {
-        setError(body.error?.message ?? "Failed to assign alternate site.");
+        setError(body.error?.message ?? "Could not save this extra location.");
         return;
       }
       setAltReason("");
-      setMessage("Alternate work location assigned.");
+      setMessage("Extra work location approved.");
       router.refresh();
     } finally {
       setBusy(false);
@@ -214,294 +266,484 @@ export function WorkplacesClient({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-slate-900">
-          Workplaces &amp; Sites
-        </h1>
-        <p className="text-sm text-slate-600">
-          Configure coordinates, timezones, geofence radii (50 m default),
-          remote permissions, attendance methods, and authorized alternate sites.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">
+            Locations &amp; work sites
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Add the offices, stores, or sites where your team works and choose
+            how they are allowed to check in.
+          </p>
+        </div>
+
+        {canEdit && workplaces.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setShowAdd((v) => !v);
+              setEditingWp(null);
+            }}
+            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
+          >
+            {showAdd ? "Close form" : "+ Add location"}
+          </button>
+        )}
       </div>
 
       {error && (
         <div
           role="alert"
-          className="rounded-md bg-[var(--err-bg)] px-3 py-2 text-sm text-[var(--err-text)]"
+          className="rounded-lg border border-red-200 bg-[var(--err-bg)] px-4 py-3 text-sm text-[var(--err-text)]"
         >
           {error}
         </div>
       )}
       {message && (
-        <div className="rounded-md bg-[var(--ok-bg)] px-3 py-2 text-sm text-[var(--ok-text)]">
+        <div className="rounded-lg border border-emerald-200 bg-[var(--ok-bg)] px-4 py-3 text-sm text-[var(--ok-text)]">
           {message}
         </div>
       )}
 
-      {canEdit && (
+      {canEdit && showAdd && (
         <form
           onSubmit={(e) => void handleCreateWorkplace(e)}
-          className="rounded-lg border border-[var(--border)] bg-white p-5 space-y-4"
+          className="space-y-4 rounded-xl border border-[var(--border)] bg-white p-5 shadow-sm"
         >
-          <h2 className="text-sm font-semibold text-slate-900">
-            Add workplace or site
-          </h2>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <input
-              required
-              aria-label="Site code"
-              placeholder="Code (e.g. HQ-01)"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              className="rounded-md border border-slate-300 px-3 py-1.5 font-mono text-sm"
-            />
-            <input
-              required
-              aria-label="Site name"
-              placeholder="Site name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-            />
-            <select
-              aria-label="Site type"
-              value={type}
-              onChange={(e) => setType(e.target.value)}
-              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
-            >
-              <option value="OFFICE">Office</option>
-              <option value="RETAIL_BRANCH">Retail Branch</option>
-              <option value="WAREHOUSE">Warehouse</option>
-              <option value="FIELD_TERRITORY">
-                Field Territory{!capabilities.field_sales ? " (field_sales disabled)" : ""}
-              </option>
-              <option value="CUSTOMER_SITE">
-                Customer Site{!capabilities.field_sales ? " (field_sales disabled)" : ""}
-              </option>
-            </select>
-
-            <input
-              required
-              aria-label="Timezone"
-              value={timezone}
-              onChange={(e) => setTimezone(e.target.value)}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-            />
-            <input
-              type="number"
-              min={10}
-              max={5000}
-              required
-              aria-label="Geofence radius meters"
-              value={radius}
-              onChange={(e) => setRadius(e.target.value)}
-              placeholder="Radius (m)"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-            />
-            <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input
-                type="checkbox"
-                checked={allowRemote}
-                onChange={(e) => setAllowRemote(e.target.checked)}
-              />
-              Allow remote attendance
-            </label>
-
-            <input
-              type="number"
-              step="any"
-              aria-label="Latitude"
-              value={lat}
-              onChange={(e) => setLat(e.target.value)}
-              placeholder="Latitude (optional)"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-            />
-            <input
-              type="number"
-              step="any"
-              aria-label="Longitude"
-              value={lng}
-              onChange={(e) => setLng(e.target.value)}
-              placeholder="Longitude (optional)"
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-            />
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Add a location
+            </h2>
+            <p className="text-xs text-slate-500">
+              Start with a name and check-in area. You can add exact map
+              coordinates later under Advanced settings.
+            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700">
-            <span className="font-medium">Permitted methods:</span>
-            {ALL_METHODS.map((m) => (
-              <label key={m} className="flex items-center gap-1.5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="site-name"
+                className="block text-sm font-medium text-slate-800"
+              >
+                Location name
+              </label>
+              <input
+                id="site-name"
+                required
+                placeholder="e.g. Main Street Store"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (!codeEdited) setCode(makeCodeFromName(e.target.value));
+                }}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="site-type"
+                className="block text-sm font-medium text-slate-800"
+              >
+                Type of location
+              </label>
+              <select
+                id="site-type"
+                value={type}
+                onChange={(e) => setType(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                <option value="OFFICE">Office</option>
+                <option value="RETAIL_BRANCH">Retail branch</option>
+                <option value="WAREHOUSE">Warehouse</option>
+                <option value="FIELD_TERRITORY">
+                  Field sales area
+                  {!capabilities.field_sales ? " (turn on in Settings first)" : ""}
+                </option>
+                <option value="CUSTOMER_SITE">
+                  Customer site
+                  {!capabilities.field_sales ? " (turn on in Settings first)" : ""}
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="site-radius"
+                className="block text-sm font-medium text-slate-800"
+              >
+                Check-in area radius (meters)
+              </label>
+              <input
+                id="site-radius"
+                type="number"
+                min={10}
+                max={5000}
+                required
+                value={radius}
+                onChange={(e) => setRadius(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                50 m works well for most offices and shops.
+              </p>
+            </div>
+
+            <div className="flex items-center pt-5">
+              <label className="flex items-center gap-2 text-sm text-slate-800">
                 <input
                   type="checkbox"
-                  checked={methods.includes(m)}
-                  onChange={() => toggleMethod(m)}
+                  checked={allowRemote}
+                  onChange={(e) => setAllowRemote(e.target.checked)}
                 />
-                {m}
+                Allow staff to check in remotely (work from home)
               </label>
-            ))}
+            </div>
           </div>
 
-          <div className="flex justify-end">
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-slate-800">
+              How can staff check in here?
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {ALL_METHODS.map((m) => (
+                <label
+                  key={m}
+                  className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700"
+                >
+                  <input
+                    type="checkbox"
+                    checked={methods.includes(m)}
+                    onChange={() => toggleMethod(m)}
+                  />
+                  <span>{METHOD_LABELS[m]}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <details className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+            <summary className="cursor-pointer text-xs font-semibold text-slate-700">
+              Advanced settings (short code, time zone, map coordinates)
+            </summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label
+                  htmlFor="site-code"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  Location code
+                </label>
+                <input
+                  id="site-code"
+                  placeholder="MAIN-ST"
+                  value={code}
+                  onChange={(e) => {
+                    setCodeEdited(true);
+                    setCode(e.target.value);
+                  }}
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="site-tz"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  Time zone
+                </label>
+                <input
+                  id="site-tz"
+                  value={timezone}
+                  onChange={(e) => setTimezone(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="site-lat"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  Latitude (optional)
+                </label>
+                <input
+                  id="site-lat"
+                  type="number"
+                  step="any"
+                  value={lat}
+                  onChange={(e) => setLat(e.target.value)}
+                  placeholder="12.9716"
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="site-lng"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  Longitude (optional)
+                </label>
+                <input
+                  id="site-lng"
+                  type="number"
+                  step="any"
+                  value={lng}
+                  onChange={(e) => setLng(e.target.value)}
+                  placeholder="77.5946"
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                />
+              </div>
+            </div>
+          </details>
+
+          <div className="flex justify-end gap-2">
+            {workplaces.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowAdd(false)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+            )}
             <button
               type="submit"
               disabled={busy || methods.length === 0}
-              className="rounded-md bg-[var(--accent)] px-4 py-1.5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60"
+              className="rounded-lg bg-[var(--accent)] px-5 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60"
             >
-              Add workplace
+              {busy ? "Saving..." : "Save location"}
             </button>
           </div>
         </form>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-[var(--border)] bg-white">
-        <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-          <thead className="bg-slate-50 uppercase text-slate-500">
-            <tr>
-              <th className="px-4 py-3">Site</th>
-              <th className="px-4 py-3">Type / TZ</th>
-              <th className="px-4 py-3">Coordinates</th>
-              <th className="px-4 py-3">Geofence</th>
-              <th className="px-4 py-3">Methods</th>
-              <th className="px-4 py-3">Remote</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
+      {workplaces.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center">
+          <p className="text-sm font-medium text-slate-900">
+            No locations added yet
+          </p>
+          <p className="mt-1 text-sm text-slate-600">
+            Add your first office, store, or site above so you can assign staff
+            and set check-in rules.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* Desktop table */}
+          <div className="hidden overflow-x-auto rounded-xl border border-[var(--border)] bg-white md:block">
+            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+              <thead className="bg-slate-50 text-xs font-medium uppercase text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Location</th>
+                  <th className="px-4 py-3">Type</th>
+                  <th className="px-4 py-3">Check-in area</th>
+                  <th className="px-4 py-3">Check-in methods</th>
+                  <th className="px-4 py-3">Remote</th>
+                  {canEdit && <th className="px-4 py-3 text-right">Action</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {workplaces.map((wp) => (
+                  <tr key={wp.id}>
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-slate-900">{wp.name}</div>
+                      <div className="font-mono text-xs text-slate-500">
+                        {wp.code} · {wp.timezone}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-slate-700">
+                      {TYPE_LABELS[wp.type] ?? wp.type}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-900">
+                      {wp.geofenceRadiusMeters} m
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-700">
+                      {wp.permittedAttendanceMethods
+                        .map((m) => METHOD_LABELS[m] ?? m)
+                        .join(", ")}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-700">
+                      {wp.allowRemoteAttendance ? "Allowed" : "No"}
+                    </td>
+                    {canEdit && (
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => startEditWorkplace(wp)}
+                          className="text-xs font-medium text-[var(--accent)] hover:underline"
+                        >
+                          Edit
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Phone-friendly cards */}
+          <div className="space-y-3 md:hidden">
             {workplaces.map((wp) => (
-              <tr key={wp.id}>
-                <td className="px-4 py-3">
-                  <div className="font-medium text-slate-900">{wp.name}</div>
-                  <div className="font-mono text-slate-500">{wp.code}</div>
-                </td>
-                <td className="px-4 py-3 text-slate-600">
-                  <div>{wp.type}</div>
-                  <div className="font-mono">{wp.timezone}</div>
-                </td>
-                <td className="px-4 py-3 font-mono text-slate-600">
-                  {wp.latitude !== null && wp.longitude !== null
-                    ? `${wp.latitude}, ${wp.longitude}`
-                    : "Not set"}
-                </td>
-                <td className="px-4 py-3">
-                  <span className="font-mono text-slate-900">
-                    {wp.geofenceRadiusMeters} m
-                  </span>
+              <article
+                key={wp.id}
+                className="rounded-xl border border-[var(--border)] bg-white p-4"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      {wp.name}
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      {TYPE_LABELS[wp.type] ?? wp.type} · {wp.geofenceRadiusMeters} m
+                    </p>
+                  </div>
                   {canEdit && (
                     <button
                       type="button"
-                      disabled={busy}
                       onClick={() => startEditWorkplace(wp)}
-                      className="ml-2 text-[var(--accent)] underline"
+                      className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-[var(--accent)]"
                     >
                       Edit
                     </button>
                   )}
-                </td>
-                <td className="px-4 py-3 font-mono text-slate-700">
-                  {wp.permittedAttendanceMethods.join(", ")}
-                </td>
-                <td className="px-4 py-3">
-                  {wp.allowRemoteAttendance ? "Allowed" : "No"}
-                </td>
-              </tr>
+                </div>
+                <p className="mt-2 text-xs text-slate-600">
+                  {wp.permittedAttendanceMethods
+                    .map((m) => METHOD_LABELS[m] ?? m)
+                    .join(" · ")}
+                </p>
+              </article>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </div>
+        </>
+      )}
 
       {editingWp && canEdit && (
         <form
           onSubmit={(e) => void handleSaveEdit(e)}
-          className="rounded-lg border border-teal-200 bg-white p-5 space-y-4"
+          className="space-y-4 rounded-xl border border-teal-200 bg-white p-5 shadow-sm"
         >
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900">
-              Edit workplace: {editingWp.name} ({editingWp.code})
+            <h2 className="text-base font-semibold text-slate-900">
+              Edit {editingWp.name}
             </h2>
             <button
               type="button"
               onClick={() => setEditingWp(null)}
-              className="text-xs text-slate-600 underline"
+              className="text-xs font-medium text-slate-600 underline"
             >
-              Cancel edit
+              Cancel
             </button>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
-            <input
-              required
-              aria-label="Edit site name"
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-            />
-            <input
-              required
-              aria-label="Edit timezone"
-              value={editTimezone}
-              onChange={(e) => setEditTimezone(e.target.value)}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-            />
-            <input
-              type="number"
-              min={10}
-              max={5000}
-              required
-              aria-label="Edit geofence radius meters"
-              value={editRadius}
-              onChange={(e) => setEditRadius(e.target.value)}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-            />
-            <input
-              type="number"
-              step="any"
-              aria-label="Edit latitude"
-              placeholder="Latitude"
-              value={editLat}
-              onChange={(e) => setEditLat(e.target.value)}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-            />
-            <input
-              type="number"
-              step="any"
-              aria-label="Edit longitude"
-              placeholder="Longitude"
-              value={editLng}
-              onChange={(e) => setEditLng(e.target.value)}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-            />
-            <label className="flex items-center gap-2 text-sm text-slate-700">
+            <div>
+              <label
+                htmlFor="edit-site-name"
+                className="block text-xs font-medium text-slate-700"
+              >
+                Location name
+              </label>
               <input
-                type="checkbox"
-                checked={editRemote}
-                onChange={(e) => setEditRemote(e.target.checked)}
+                id="edit-site-name"
+                required
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
               />
-              Allow remote attendance
-            </label>
+            </div>
+            <div>
+              <label
+                htmlFor="edit-site-radius"
+                className="block text-xs font-medium text-slate-700"
+              >
+                Check-in area radius (meters)
+              </label>
+              <input
+                id="edit-site-radius"
+                type="number"
+                min={10}
+                max={5000}
+                required
+                value={editRadius}
+                onChange={(e) => setEditRadius(e.target.value)}
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex items-end pb-2">
+              <label className="flex items-center gap-2 text-sm text-slate-800">
+                <input
+                  type="checkbox"
+                  checked={editRemote}
+                  onChange={(e) => setEditRemote(e.target.checked)}
+                />
+                Allow remote check-in
+              </label>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700">
-            <span className="font-medium">Permitted methods:</span>
+
+          <div className="grid gap-2 sm:grid-cols-2">
             {ALL_METHODS.map((m) => (
-              <label key={m} className="flex items-center gap-1.5">
+              <label
+                key={m}
+                className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-700"
+              >
                 <input
                   type="checkbox"
                   checked={editMethods.includes(m)}
                   onChange={() => toggleEditMethod(m)}
                 />
-                {m}
+                {METHOD_LABELS[m]}
               </label>
             ))}
           </div>
+
+          <details className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+            <summary className="cursor-pointer text-xs font-semibold text-slate-700">
+              Advanced settings (time zone, map coordinates)
+            </summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              <input
+                required
+                aria-label="Edit timezone"
+                value={editTimezone}
+                onChange={(e) => setEditTimezone(e.target.value)}
+                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs"
+              />
+              <input
+                type="number"
+                step="any"
+                aria-label="Edit latitude"
+                placeholder="Latitude"
+                value={editLat}
+                onChange={(e) => setEditLat(e.target.value)}
+                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs"
+              />
+              <input
+                type="number"
+                step="any"
+                aria-label="Edit longitude"
+                placeholder="Longitude"
+                value={editLng}
+                onChange={(e) => setEditLng(e.target.value)}
+                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs"
+              />
+            </div>
+          </details>
+
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setEditingWp(null)}
-              className="rounded-md border border-slate-300 px-4 py-1.5 text-sm font-medium text-slate-700"
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={busy || editMethods.length === 0}
-              className="rounded-md bg-[var(--accent)] px-4 py-1.5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60"
+              className="rounded-lg bg-[var(--accent)] px-5 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60"
             >
               Save changes
             </button>
@@ -509,88 +751,92 @@ export function WorkplacesClient({
         </form>
       )}
 
-      <section className="rounded-lg border border-[var(--border)] bg-white p-5 space-y-4">
-        <h2 className="text-sm font-semibold text-slate-900">
-          Authorized Alternate Work Locations
-        </h2>
-        {canManageAlternates && employees.length > 0 && workplaces.length > 0 && (
-          <form
-            onSubmit={(e) => void handleAssignAlternate(e)}
-            className="grid gap-3 sm:grid-cols-4"
-          >
-            <select
-              aria-label="Employee"
-              value={altEmpId}
-              onChange={(e) => setAltEmpId(e.target.value)}
-              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
+      {workplaces.length > 1 && employees.length > 0 && (
+        <section className="space-y-4 rounded-xl border border-[var(--border)] bg-white p-5">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">
+              Extra approved locations
+            </h2>
+            <p className="text-xs text-slate-500">
+              Let someone check in at a second branch in addition to their home
+              location.
+            </p>
+          </div>
+          {canManageAlternates && (
+            <form
+              onSubmit={(e) => void handleAssignAlternate(e)}
+              className="grid gap-3 sm:grid-cols-4"
             >
-              {employees.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  {emp.fullName} ({emp.employeeCode})
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Alternate workplace"
-              value={altWpId}
-              onChange={(e) => setAltWpId(e.target.value)}
-              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
-            >
-              {workplaces.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name} ({w.code})
-                </option>
-              ))}
-            </select>
-            <input
-              aria-label="Reason"
-              placeholder="Reason (optional)"
-              value={altReason}
-              onChange={(e) => setAltReason(e.target.value)}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-            />
-            <button
-              type="submit"
-              disabled={busy}
-              className="rounded-md border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Authorize site
-            </button>
-          </form>
-        )}
-
-        <ul className="divide-y divide-slate-100 text-xs">
-          {alternates.length === 0 ? (
-            <li className="py-3 text-slate-500">
-              No alternate work locations authorized.
-            </li>
-          ) : (
-            alternates.map((a) => (
-              <li
-                key={a.id}
-                className="flex items-center justify-between py-2.5"
+              <select
+                aria-label="Employee"
+                value={altEmpId}
+                onChange={(e) => setAltEmpId(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
               >
-                <span>
-                  <strong className="text-slate-900">
-                    {a.employee.fullName}
-                  </strong>{" "}
-                  → {a.workplace.name} ({a.workplace.code})
-                  {a.reason ? ` — ${a.reason}` : ""}
-                </span>
-                {canManageAlternates && (
-                  <button
-                    type="button"
-                    onClick={() => void handleRemoveAlternate(a.id)}
-                    className="text-red-700 hover:underline"
-                  >
-                    Remove
-                  </button>
-                )}
-              </li>
-            ))
+                {employees.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.fullName}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Alternate workplace"
+                value={altWpId}
+                onChange={(e) => setAltWpId(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                {workplaces.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                aria-label="Reason"
+                placeholder="Reason (optional)"
+                value={altReason}
+                onChange={(e) => setAltReason(e.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+              <button
+                type="submit"
+                disabled={busy}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Approve location
+              </button>
+            </form>
           )}
-        </ul>
-      </section>
+
+          {alternates.length > 0 && (
+            <ul className="divide-y divide-slate-100 text-xs">
+              {alternates.map((a) => (
+                <li
+                  key={a.id}
+                  className="flex items-center justify-between py-2.5"
+                >
+                  <span>
+                    <strong className="text-slate-900">
+                      {a.employee.fullName}
+                    </strong>{" "}
+                    can also check in at {a.workplace.name}
+                    {a.reason ? ` (${a.reason})` : ""}
+                  </span>
+                  {canManageAlternates && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRemoveAlternate(a.id)}
+                      className="text-red-700 hover:underline"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </div>
   );
 }
