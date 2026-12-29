@@ -26,6 +26,8 @@ const serverEnvSchema = z.object({
     .regex(/^[a-z_][a-z0-9_]*$/, "PGBOSS_SCHEMA must be a valid SQL identifier.")
     .default("pgboss"),
   ALLOW_SYNTHETIC_FIXTURES: z.enum(["true", "false"]).optional(),
+  BETTER_AUTH_SECRET: z.string().min(16).optional(),
+  BETTER_AUTH_URL: z.string().url().optional(),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

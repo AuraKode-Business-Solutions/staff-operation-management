@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/**"]
   pull_request:
 
 concurrency:
@@ -36,6 +36,8 @@ jobs:
       MIGRATION_DATABASE_URL: postgresql://app_migrator:app_migrator_local@localhost:5432/staff_ops?schema=public
       ALLOW_SYNTHETIC_FIXTURES: "true"
       APP_BASE_URL: http://127.0.0.1:3000
+      BETTER_AUTH_SECRET: ci-only-better-auth-secret-not-for-production-32bytes
+      BETTER_AUTH_URL: http://127.0.0.1:3000
 
     steps:
       - name: Checkout repository

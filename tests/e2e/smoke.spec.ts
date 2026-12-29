@@ -22,7 +22,7 @@ test("foundation status page renders and health endpoints respond", async ({
   await expect(
     page.getByRole("heading", { name: "Staff Operations Platform" }),
   ).toBeVisible();
-  await expect(page.getByText("Phase 1 Foundation")).toBeVisible();
+  await expect(page.getByText("Phase 2", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "PostgreSQL Database" }),
   ).toBeVisible();
