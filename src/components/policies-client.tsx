@@ -53,10 +53,15 @@ export function PoliciesClient({
   const [effectiveTo, setEffectiveTo] = useState("");
   const [gracePeriodMinutes, setGracePeriodMinutes] = useState("10");
   const [geofenceRadiusMeters, setGeofenceRadiusMeters] = useState("");
+  const [breakHandlingMode, setBreakHandlingMode] = useState("");
+  const [fixedBreakMinutes, setFixedBreakMinutes] = useState("");
+  const [allowRemote, setAllowRemote] = useState<"inherit" | "true" | "false">("inherit");
+  const [permittedMethods, setPermittedMethods] = useState<string[]>([]);
   const [supersedePrior, setSupersedePrior] = useState(false);
 
   const [previewDate, setPreviewDate] = useState("2026-12-29");
   const [previewEmpId, setPreviewEmpId] = useState(employees[0]?.id ?? "");
+  const [previewWpId, setPreviewWpId] = useState("");
   const [previewResult, setPreviewResult] = useState<PreviewResult | null>(null);
 
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +80,18 @@ export function PoliciesClient({
       }
       if (geofenceRadiusMeters.trim()) {
         rules.geofenceRadiusMeters = Number(geofenceRadiusMeters);
+      }
+      if (breakHandlingMode) {
+        rules.breakHandlingMode = breakHandlingMode;
+      }
+      if (fixedBreakMinutes.trim()) {
+        rules.fixedBreakMinutes = Number(fixedBreakMinutes);
+      }
+      if (allowRemote !== "inherit") {
+        rules.allowRemoteAttendance = allowRemote === "true";
+      }
+      if (permittedMethods.length > 0) {
+        rules.permittedAttendanceMethods = permittedMethods;
       }
 
       const res = await fetch("/api/v1/policies", {
@@ -141,6 +158,7 @@ export function PoliciesClient({
           domain: "ATTENDANCE",
           date: previewDate,
           employeeId: previewEmpId || null,
+          workplaceId: previewWpId || null,
         }),
       });
       const body = (await res.json().catch(() => ({}))) as PreviewResult & {
@@ -217,6 +235,24 @@ export function PoliciesClient({
               {employees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
                   {emp.fullName} ({emp.employeeCode})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700">
+              Workplace override (optional)
+            </label>
+            <select
+              aria-label="Preview workplace"
+              value={previewWpId}
+              onChange={(e) => setPreviewWpId(e.target.value)}
+              className="mt-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
+            >
+              <option value="">(Use employee&apos;s primary branch)</option>
+              {workplaces.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name} ({w.code})
                 </option>
               ))}
             </select>
@@ -381,6 +417,61 @@ export function PoliciesClient({
               onChange={(e) => setGeofenceRadiusMeters(e.target.value)}
               className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
             />
+            <select
+              aria-label="Break handling mode"
+              value={breakHandlingMode}
+              onChange={(e) => setBreakHandlingMode(e.target.value)}
+              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
+            >
+              <option value="">Break mode (inherit)</option>
+              <option value="FIXED_DEDUCTION">Fixed Lunch Deduction</option>
+              <option value="ACTUAL_PUNCHES">Actual Break Punches</option>
+              <option value="GREATER_OF_FIXED_OR_ACTUAL">
+                Greater of Fixed or Actual
+              </option>
+            </select>
+            <input
+              type="number"
+              min={0}
+              max={240}
+              aria-label="Fixed break minutes"
+              placeholder="Fixed break (min)"
+              value={fixedBreakMinutes}
+              onChange={(e) => setFixedBreakMinutes(e.target.value)}
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            />
+            <select
+              aria-label="Remote attendance rule"
+              value={allowRemote}
+              onChange={(e) =>
+                setAllowRemote(e.target.value as "inherit" | "true" | "false")
+              }
+              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
+            >
+              <option value="inherit">Remote (inherit)</option>
+              <option value="true">Allow remote</option>
+              <option value="false">Disallow remote</option>
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700">
+            <span className="font-medium">Attendance methods (optional):</span>
+            {(["GEOFENCE", "KIOSK", "REMOTE", "FIELD_VISIT"] as const).map((m) => (
+              <label key={m} className="flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={permittedMethods.includes(m)}
+                  onChange={() =>
+                    setPermittedMethods((prev) =>
+                      prev.includes(m)
+                        ? prev.filter((x) => x !== m)
+                        : [...prev, m],
+                    )
+                  }
+                />
+                {m}
+              </label>
+            ))}
           </div>
 
           <div className="flex justify-end">

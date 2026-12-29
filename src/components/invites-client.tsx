@@ -14,10 +14,12 @@ interface InviteRow {
 }
 
 export function InvitesClient({
+  callerRole,
   invites,
   workplaces,
   employees,
 }: {
+  callerRole: string;
   invites: InviteRow[];
   workplaces: Array<{ id: string; code: string; name: string }>;
   employees: Array<{ id: string; employeeCode: string; fullName: string }>;
@@ -127,7 +129,7 @@ export function InvitesClient({
               <option value="FIELD_REP">Field Rep (self-only)</option>
               <option value="HR_PAYROLL">HR / Payroll</option>
               <option value="FINANCE">Finance</option>
-              <option value="ADMIN">Admin</option>
+              {callerRole === "OWNER" && <option value="ADMIN">Admin</option>}
             </select>
           </div>
 

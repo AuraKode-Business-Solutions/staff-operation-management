@@ -5,6 +5,7 @@ import { hasPermission } from "@/modules/auth/permissions";
 import { getEmployeeByIdForActor } from "@/modules/directory/service";
 import { getSessionContext } from "@/server/auth-context";
 import { getPrisma } from "@/server/db";
+import { getEnabledCapabilityKeys } from "@/server/shell-capabilities";
 
 export const dynamic = "force-dynamic";
 
@@ -35,12 +36,16 @@ export default async function EmployeeDetailPage({
     // belongs to another branch (for a branch-scoped manager), or belongs to another employee.
     notFound();
   }
+  const enabledCapabilities = await getEnabledCapabilityKeys(
+    actor.organizationId,
+  );
 
   return (
     <AppShell
       user={{ displayName: ctx.displayName, email: ctx.email }}
       activeMembership={ctx.activeMembership}
       memberships={ctx.memberships}
+      enabledCapabilities={enabledCapabilities}
     >
       <EmployeeDetailClient
         employee={{

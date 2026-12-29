@@ -219,6 +219,17 @@ export function TemplatesClient({
             </label>
             <button
               type="button"
+              onClick={() => {
+                setPreview(null);
+                setSelectedKey(null);
+                setConfirmed(false);
+              }}
+              className="rounded-md border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
               disabled={!confirmed || busy}
               onClick={() => void handleApply()}
               className="rounded-md bg-[var(--accent)] px-4 py-1.5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"

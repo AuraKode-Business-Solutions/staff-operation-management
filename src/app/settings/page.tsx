@@ -9,6 +9,7 @@ import {
 } from "@/modules/organizations/service";
 import { getSessionContext } from "@/server/auth-context";
 import { getPrisma } from "@/server/db";
+import { getEnabledCapabilityKeys } from "@/server/shell-capabilities";
 
 export const dynamic = "force-dynamic";
 
@@ -28,17 +29,20 @@ export default async function SettingsPage() {
   };
 
   const prisma = getPrisma();
-  const [details, workplaces, departments] = await Promise.all([
-    getOrganizationDetails(prisma, actor),
-    listWorkplacesForActor(prisma, actor),
-    listDepartmentsForActor(prisma, actor),
-  ]);
+  const [details, workplaces, departments, enabledCapabilities] =
+    await Promise.all([
+      getOrganizationDetails(prisma, actor),
+      listWorkplacesForActor(prisma, actor),
+      listDepartmentsForActor(prisma, actor),
+      getEnabledCapabilityKeys(actor.organizationId),
+    ]);
 
   return (
     <AppShell
       user={{ displayName: ctx.displayName, email: ctx.email }}
       activeMembership={ctx.activeMembership}
       memberships={ctx.memberships}
+      enabledCapabilities={enabledCapabilities}
     >
       <SettingsClient
         organization={{

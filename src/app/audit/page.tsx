@@ -4,6 +4,7 @@ import { listAuditEventsForActor } from "@/modules/audit/service";
 import { hasPermission } from "@/modules/auth/permissions";
 import { getSessionContext } from "@/server/auth-context";
 import { getPrisma } from "@/server/db";
+import { getEnabledCapabilityKeys } from "@/server/shell-capabilities";
 
 export const dynamic = "force-dynamic";
 
@@ -22,15 +23,17 @@ export default async function AuditPage() {
     workplaceId: ctx.activeMembership.workplaceId,
   };
 
-  const events = await listAuditEventsForActor(getPrisma(), actor, {
-    limit: 100,
-  });
+  const [events, enabledCapabilities] = await Promise.all([
+    listAuditEventsForActor(getPrisma(), actor, { limit: 100 }),
+    getEnabledCapabilityKeys(actor.organizationId),
+  ]);
 
   return (
     <AppShell
       user={{ displayName: ctx.displayName, email: ctx.email }}
       activeMembership={ctx.activeMembership}
       memberships={ctx.memberships}
+      enabledCapabilities={enabledCapabilities}
     >
       <div className="space-y-6">
         <div>

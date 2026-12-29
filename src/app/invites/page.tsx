@@ -7,6 +7,7 @@ import { listInvitesForActor } from "@/modules/invites/service";
 import { listWorkplacesForActor } from "@/modules/organizations/service";
 import { getSessionContext } from "@/server/auth-context";
 import { getPrisma } from "@/server/db";
+import { getEnabledCapabilityKeys } from "@/server/shell-capabilities";
 
 export const dynamic = "force-dynamic";
 
@@ -26,19 +27,23 @@ export default async function InvitesPage() {
   };
 
   const prisma = getPrisma();
-  const [invites, workplaces, employees] = await Promise.all([
-    listInvitesForActor(prisma, actor),
-    listWorkplacesForActor(prisma, actor),
-    listEmployeesForActor(prisma, actor),
-  ]);
+  const [invites, workplaces, employees, enabledCapabilities] =
+    await Promise.all([
+      listInvitesForActor(prisma, actor),
+      listWorkplacesForActor(prisma, actor),
+      listEmployeesForActor(prisma, actor),
+      getEnabledCapabilityKeys(actor.organizationId),
+    ]);
 
   return (
     <AppShell
       user={{ displayName: ctx.displayName, email: ctx.email }}
       activeMembership={ctx.activeMembership}
       memberships={ctx.memberships}
+      enabledCapabilities={enabledCapabilities}
     >
       <InvitesClient
+        callerRole={actor.role}
         invites={invites.map((i) => ({
           id: i.id,
           email: i.email,
