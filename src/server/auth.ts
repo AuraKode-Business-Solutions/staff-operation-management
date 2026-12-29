@@ -44,6 +44,15 @@ function createAuthInstance() {
       autoSignIn: true,
       minPasswordLength: 8,
     },
+    rateLimit: {
+      enabled: true,
+      window: 60,
+      max: 120,
+      customRules: {
+        "/sign-up/email": { window: 60, max: 30 },
+        "/sign-in/email": { window: 60, max: 30 },
+      },
+    },
     user: {
       modelName: "userAccount",
       fields: {

@@ -23,6 +23,7 @@ export interface AppShellProps {
   };
   activeMembership: ShellMembership;
   memberships: ShellMembership[];
+  enabledCapabilities?: string[];
   children: ReactNode;
 }
 
@@ -30,6 +31,7 @@ export function AppShell({
   user,
   activeMembership,
   memberships,
+  enabledCapabilities,
   children,
 }: AppShellProps) {
   const pathname = usePathname();
@@ -44,9 +46,12 @@ export function AppShell({
 
   const navItems = [
     { href: "/employees", label: "Staff Directory", show: true },
+    { href: "/workplaces", label: "Workplaces", show: canManageOrg || activeMembership.role === "MANAGER" },
+    { href: "/policies", label: "Policies", show: true },
+    { href: "/templates", label: "Templates", show: canManageOrg },
     { href: "/employees/import", label: "CSV Import", show: canImport },
     { href: "/invites", label: "Invites", show: canManageOrg },
-    { href: "/settings", label: "Organization & Branches", show: canManageOrg },
+    { href: "/settings", label: "Organization", show: canManageOrg },
     { href: "/audit", label: "Audit Log", show: canViewAudit },
   ].filter((i) => i.show);
 
@@ -141,27 +146,50 @@ export function AppShell({
 
         <nav
           aria-label="Primary navigation"
-          className="mx-auto flex max-w-6xl gap-1 overflow-x-auto border-t border-slate-100 px-4 py-2 sm:px-6"
+          className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 overflow-x-auto border-t border-slate-100 px-4 py-2 sm:px-6"
         >
-          {navItems.map((item) => {
-            const active =
-              pathname === item.href ||
-              (item.href !== "/employees" && pathname.startsWith(item.href));
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-                  active
-                    ? "bg-teal-50 text-[var(--accent)]"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
-                )}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
+          <div className="flex gap-1">
+            {navItems.map((item) => {
+              const active =
+                pathname === item.href ||
+                (item.href !== "/employees" && pathname.startsWith(item.href));
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                    active
+                      ? "bg-teal-50 text-[var(--accent)]"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+
+          {enabledCapabilities && enabledCapabilities.length > 0 && (
+            <div
+              aria-label="Enabled modules"
+              className="hidden items-center gap-1.5 md:flex"
+            >
+              {enabledCapabilities.slice(0, 5).map((cap) => (
+                <span
+                  key={cap}
+                  className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-600"
+                >
+                  {cap}
+                </span>
+              ))}
+              {enabledCapabilities.length > 5 && (
+                <span className="text-[10px] text-slate-500">
+                  +{enabledCapabilities.length - 5}
+                </span>
+              )}
+            </div>
+          )}
         </nav>
 
         {switchError && (
