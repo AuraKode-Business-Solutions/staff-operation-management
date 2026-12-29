@@ -107,9 +107,34 @@ test("Phase 2 full vertical workflow and scope enforcement via UI, API, and dire
   expect(empInviteRes.status()).toBe(201);
   const empInviteJson = (await empInviteRes.json()) as { acceptPath: string };
 
+  // Regression check: signed-in wrong email (owner) gets account-switch actions
+  const wrongUserPage = await ownerCtx.newPage();
+  await wrongUserPage.goto(mgrInviteLink);
+  await expect(wrongUserPage.getByText(ownerEmail)).toBeVisible();
+  await wrongUserPage.getByRole("button", { name: "Accept invitation" }).click();
+  await expect(
+    wrongUserPage.getByText(
+      "Sign in with the email address that received this invitation.",
+    ),
+  ).toBeVisible();
+  await expect(
+    wrongUserPage.getByRole("button", { name: "Sign out & sign in" }),
+  ).toBeVisible();
+  await expect(
+    wrongUserPage.getByRole("button", { name: "Sign out & create account" }),
+  ).toBeVisible();
+  await wrongUserPage.close();
+
   // --- 3. Manager signs up, accepts invite, sees ONLY Branch A ---
   const mgrCtx = await browser.newContext();
   const mgrPage = await mgrCtx.newPage();
+
+  // Unauthenticated visitor sees Sign in / Create account immediately
+  await mgrPage.goto(mgrInviteLink);
+  await expect(mgrPage.getByRole("link", { name: "Sign in" })).toBeVisible();
+  await expect(
+    mgrPage.getByRole("link", { name: "Create account" }),
+  ).toBeVisible();
 
   await mgrPage.goto(
     `/sign-up?email=${encodeURIComponent(managerEmail)}&next=${encodeURIComponent(new URL(mgrInviteLink).pathname + new URL(mgrInviteLink).search)}`,
