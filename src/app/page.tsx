@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { checkReadiness, type ReadinessReport } from "@/modules/health/service";
 import { cn } from "@/lib/utils";
+import { getSessionContext } from "@/server/auth-context";
 import { getPrisma } from "@/server/db";
 
 export const dynamic = "force-dynamic";
@@ -28,11 +30,15 @@ function StatusBadge({
 export default async function HomePage() {
   let readiness: ReadinessReport | null = null;
   let loadError: string | null = null;
+  let signedIn = false;
 
   try {
     readiness = await checkReadiness(getPrisma());
+    const session = await getSessionContext();
+    signedIn = Boolean(session);
   } catch {
-    loadError = "Unable to evaluate readiness checks (verify DATABASE_URL and PostgreSQL).";
+    loadError =
+      "Unable to evaluate readiness checks (verify DATABASE_URL and PostgreSQL).";
   }
 
   const dbOk = readiness?.checks.database.ok ?? false;
@@ -46,13 +52,13 @@ export default async function HomePage() {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-      <header className="mb-8 space-y-2">
+      <header className="mb-8 space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
             Staff Operations Platform
           </h1>
           <span className="rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700">
-            Phase 1 Foundation
+            Phase 2
           </span>
           <StatusBadge
             tone={overallTone}
@@ -60,9 +66,34 @@ export default async function HomePage() {
           />
         </div>
         <p className="text-sm text-slate-600">
-          Minimal status screen confirming the web runtime, PostgreSQL connection, and
-          background worker heartbeat. Product workflows begin in Phase 2.
+          Organizations, staff directory, scoped permissions, invites, CSV import,
+          and audit history built on the Phase 1 foundation.
         </p>
+        <div className="flex flex-wrap gap-3 pt-1">
+          {signedIn ? (
+            <Link
+              href="/employees"
+              className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
+            >
+              Open Staff Directory
+            </Link>
+          ) : (
+            <>
+              <Link
+                href="/sign-in"
+                className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
+              >
+                Sign in
+              </Link>
+              <Link
+                href="/sign-up"
+                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Create account
+              </Link>
+            </>
+          )}
+        </div>
       </header>
 
       {loadError && (
@@ -80,14 +111,17 @@ export default async function HomePage() {
       >
         <article className="rounded-lg border border-[var(--border)] bg-white p-5">
           <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-sm font-medium text-slate-900">PostgreSQL Database</h2>
+            <h2 className="text-sm font-medium text-slate-900">
+              PostgreSQL Database
+            </h2>
             <StatusBadge
               tone={dbOk ? "ok" : "err"}
               label={dbOk ? "Connected" : "Unreachable"}
             />
           </div>
           <p className="text-xs text-slate-600">
-            Latency: {readiness ? `${readiness.checks.database.latencyMs} ms` : "—"}
+            Latency:{" "}
+            {readiness ? `${readiness.checks.database.latencyMs} ms` : "—"}
           </p>
           <p className="mt-1 text-xs text-slate-500">
             Role isolation enforced via RLS and transaction-local tenant context.
@@ -96,7 +130,9 @@ export default async function HomePage() {
 
         <article className="rounded-lg border border-[var(--border)] bg-white p-5">
           <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-sm font-medium text-slate-900">Background Worker</h2>
+            <h2 className="text-sm font-medium text-slate-900">
+              Background Worker
+            </h2>
             <StatusBadge
               tone={workerOk ? "ok" : "warn"}
               label={workerOk ? "Active" : "No Recent Heartbeat"}
@@ -114,10 +150,10 @@ export default async function HomePage() {
 
       <section
         aria-label="Diagnostic endpoints"
-        className="mb-6 rounded-lg border border-[var(--border)] bg-white p-5"
+        className="rounded-lg border border-[var(--border)] bg-white p-5"
       >
         <h2 className="mb-3 text-sm font-medium text-slate-900">
-          Phase 1 Entry Points
+          Diagnostic Endpoints
         </h2>
         <ul className="space-y-2 text-sm text-slate-700">
           <li>
@@ -141,22 +177,6 @@ export default async function HomePage() {
             </span>
           </li>
         </ul>
-      </section>
-
-      <section
-        aria-label="Deferred phases"
-        className="rounded-lg border border-[var(--border)] bg-white p-5"
-      >
-        <h2 className="mb-2 text-sm font-medium text-slate-900">
-          Deferred to Later Phases
-        </h2>
-        <p className="text-xs leading-relaxed text-slate-600">
-          Organization onboarding, Better Auth sessions and scoped permissions (Phase 2),
-          workplaces and effective-dated policies (Phase 3), rosters and shifts (Phase 4),
-          attendance and geofencing (Phase 5), breaks and overtime (Phase 6), leave (Phase 7),
-          kiosk and offline sync (Phase 8), payroll and dues (Phases 9–10), field visits and
-          expenses (Phases 11–12), and reporting (Phase 13) are intentionally deferred.
-        </p>
       </section>
     </main>
   );

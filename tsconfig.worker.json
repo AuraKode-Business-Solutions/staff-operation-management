@@ -19,5 +19,14 @@
     "src/server/**/*.ts",
     "src/modules/**/*.ts"
   ],
-  "exclude": ["node_modules", ".next", "dist-worker", "tests", "fixtures"]
+  "exclude": [
+    "node_modules",
+    ".next",
+    "dist-worker",
+    "tests",
+    "fixtures",
+    "src/server/auth.ts",
+    "src/server/auth-context.ts",
+    "src/server/http.ts"
+  ]
 }

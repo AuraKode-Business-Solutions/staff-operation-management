@@ -21,7 +21,7 @@ export default defineConfig({
   webServer: process.env.PLAYWRIGHT_SKIP_WEBSERVER
     ? undefined
     : {
-        command: "pnpm start",
+        command: `pnpm exec next start -H 127.0.0.1 -p ${new URL(baseURL).port || "3000"}`,
         url: `${baseURL}/api/v1/health`,
         reuseExistingServer: !process.env.CI,
         timeout: 60_000,

@@ -87,6 +87,13 @@ enum ActorType {
   WORKER
 }
 
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
 /// Root tenant boundary. RLS scopes reads/writes to `app.current_organization_id`.
 model Organization {
   id               String           @id @default(uuid()) @db.Uuid
@@ -105,6 +112,7 @@ model Organization {
   departments  Department[]
   memberships  OrganizationMembership[]
   employees    Employee[]
+  invites      OrganizationInvite[]
   devices      DeviceRegistration[]
   auditEvents  SystemAuditEvent[]
 
@@ -144,6 +152,7 @@ model Workplace {
   organization      Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   memberships       OrganizationMembership[]
   primaryEmployees  Employee[]
+  invites           OrganizationInvite[]
   registeredDevices DeviceRegistration[]
 
   @@unique([organizationId, id], map: "workplaces_org_id_id_key")
@@ -168,21 +177,80 @@ model Department {
   @@map("departments")
 }
 
-/// Global user account placeholder for Phase 1 fixtures.
-/// Production authentication (Better Auth sessions & MFA) is deferred to Phase 2.
+/// Global user account backed by Better Auth database sessions.
 model UserAccount {
-  id          String        @id @default(uuid()) @db.Uuid
-  email       String        @unique
-  displayName String        @map("display_name")
-  status      AccountStatus @default(ACTIVE)
-  isSynthetic Boolean       @default(false) @map("is_synthetic")
-  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id            String        @id @default(uuid()) @db.Uuid
+  email         String        @unique
+  displayName   String        @map("display_name")
+  emailVerified Boolean       @default(false) @map("email_verified")
+  image         String?
+  status        AccountStatus @default(ACTIVE)
+  isSynthetic   Boolean       @default(false) @map("is_synthetic")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  memberships OrganizationMembership[]
-  employees   Employee[]
+  memberships     OrganizationMembership[]
+  employees       Employee[]
+  sessions        AuthSession[]
+  accounts        AuthAccount[]
+  sentInvites     OrganizationInvite[]     @relation("InviteSentBy")
+  acceptedInvites OrganizationInvite[]     @relation("InviteAcceptedBy")
 
   @@map("user_accounts")
+}
+
+/// Better Auth database-backed session with server-authoritative active organization context.
+model AuthSession {
+  id                   String   @id @default(uuid()) @db.Uuid
+  userId               String   @map("user_id") @db.Uuid
+  token                String   @unique
+  expiresAt            DateTime @map("expires_at") @db.Timestamptz(3)
+  ipAddress            String?  @map("ip_address")
+  userAgent            String?  @map("user_agent")
+  activeOrganizationId String?  @map("active_organization_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user UserAccount @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "auth_sessions_user_id_idx")
+  @@map("auth_sessions")
+}
+
+/// Better Auth credential / OAuth account record.
+model AuthAccount {
+  id                    String    @id @default(uuid()) @db.Uuid
+  userId                String    @map("user_id") @db.Uuid
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at") @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at") @db.Timestamptz(3)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user UserAccount @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId], map: "auth_accounts_provider_account_key")
+  @@index([userId], map: "auth_accounts_user_id_idx")
+  @@map("auth_accounts")
+}
+
+/// Better Auth verification token table.
+model AuthVerification {
+  id         String   @id @default(uuid()) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([identifier], map: "auth_verifications_identifier_idx")
+  @@map("auth_verifications")
 }
 
 /// Links a user account to an organization with a role and optional branch scope.
@@ -212,6 +280,9 @@ model Employee {
   userId             String?        @map("user_id") @db.Uuid
   employeeCode       String         @map("employee_code")
   fullName           String         @map("full_name")
+  email              String?
+  phone              String?
+  jobTitle           String?        @map("job_title")
   employmentType     EmploymentType @map("employment_type")
   status             AccountStatus  @default(ACTIVE)
   primaryWorkplaceId String         @map("primary_workplace_id") @db.Uuid
@@ -219,21 +290,53 @@ model Employee {
   managerEmployeeId  String?        @map("manager_employee_id") @db.Uuid
   joinDate           DateTime       @map("join_date") @db.Date
   exitDate           DateTime?      @map("exit_date") @db.Date
+  deactivatedAt      DateTime?      @map("deactivated_at") @db.Timestamptz(3)
+  deactivationReason String?        @map("deactivation_reason")
   createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user             UserAccount? @relation(fields: [userId], references: [id], onDelete: SetNull)
-  primaryWorkplace Workplace    @relation(fields: [organizationId, primaryWorkplaceId], references: [organizationId, id], onDelete: Restrict)
-  department       Department?  @relation(fields: [organizationId, departmentId], references: [organizationId, id], onDelete: Restrict)
-  manager          Employee?    @relation("EmployeeManager", fields: [organizationId, managerEmployeeId], references: [organizationId, id], onDelete: Restrict)
-  directReports    Employee[]   @relation("EmployeeManager")
+  organization     Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user             UserAccount?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  primaryWorkplace Workplace            @relation(fields: [organizationId, primaryWorkplaceId], references: [organizationId, id], onDelete: Restrict)
+  department       Department?          @relation(fields: [organizationId, departmentId], references: [organizationId, id], onDelete: Restrict)
+  manager          Employee?            @relation("EmployeeManager", fields: [organizationId, managerEmployeeId], references: [organizationId, id], onDelete: Restrict)
+  directReports    Employee[]           @relation("EmployeeManager")
+  invites          OrganizationInvite[]
 
   @@unique([organizationId, id], map: "employees_org_id_id_key")
   @@unique([organizationId, employeeCode], map: "employees_org_id_code_key")
   @@unique([organizationId, userId], map: "employees_org_id_user_id_key")
+  @@unique([organizationId, email], map: "employees_org_id_email_key")
   @@index([organizationId, status, primaryWorkplaceId], map: "employees_org_status_workplace_idx")
   @@map("employees")
+}
+
+/// Organization invitation with SHA-256 hashed opaque token and optional branch scope.
+model OrganizationInvite {
+  id               String           @id @default(uuid()) @db.Uuid
+  organizationId   String           @map("organization_id") @db.Uuid
+  email            String
+  role             OrganizationRole
+  workplaceId      String?          @map("workplace_id") @db.Uuid
+  employeeId       String?          @map("employee_id") @db.Uuid
+  tokenHash        String           @unique @map("token_hash")
+  status           InviteStatus     @default(PENDING)
+  invitedByUserId  String           @map("invited_by_user_id") @db.Uuid
+  acceptedByUserId String?          @map("accepted_by_user_id") @db.Uuid
+  expiresAt        DateTime         @map("expires_at") @db.Timestamptz(3)
+  acceptedAt       DateTime?        @map("accepted_at") @db.Timestamptz(3)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workplace    Workplace?   @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+  employee     Employee?    @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Restrict)
+  invitedBy    UserAccount  @relation("InviteSentBy", fields: [invitedByUserId], references: [id], onDelete: Restrict)
+  acceptedBy   UserAccount? @relation("InviteAcceptedBy", fields: [acceptedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status], map: "organization_invites_org_status_idx")
+  @@index([organizationId, email], map: "organization_invites_org_email_idx")
+  @@map("organization_invites")
 }
 
 /// Shared kiosk device registry. Device pairing, PIN auth, and revocation are deferred to Phase 8.

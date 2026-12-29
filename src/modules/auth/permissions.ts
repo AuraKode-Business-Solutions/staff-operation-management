@@ -1,0 +1,168 @@
+/**
+ * Centralized Phase 2 scoped authorization & permission matrix.
+ *
+ * All enforcement happens server-side in domain modules and API route handlers.
+ * UI rendering only mirrors these checks for discoverability.
+ */
+
+import type { OrganizationRole } from "@prisma/client";
+import { AppError } from "../../server/errors";
+
+export type Permission =
+  | "org:settings:read"
+  | "org:settings:write"
+  | "org:capabilities:write"
+  | "branch:read"
+  | "branch:write"
+  | "department:read"
+  | "department:write"
+  | "employee:read:all"
+  | "employee:read:branch"
+  | "employee:read:self"
+  | "employee:write"
+  | "employee:deactivate"
+  | "employee:import"
+  | "employee:export"
+  | "invite:manage"
+  | "membership:manage"
+  | "audit:read";
+
+const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
+  OWNER: [
+    "org:settings:read",
+    "org:settings:write",
+    "org:capabilities:write",
+    "branch:read",
+    "branch:write",
+    "department:read",
+    "department:write",
+    "employee:read:all",
+    "employee:read:self",
+    "employee:write",
+    "employee:deactivate",
+    "employee:import",
+    "employee:export",
+    "invite:manage",
+    "membership:manage",
+    "audit:read",
+  ],
+  ADMIN: [
+    "org:settings:read",
+    "org:settings:write",
+    "org:capabilities:write",
+    "branch:read",
+    "branch:write",
+    "department:read",
+    "department:write",
+    "employee:read:all",
+    "employee:read:self",
+    "employee:write",
+    "employee:deactivate",
+    "employee:import",
+    "employee:export",
+    "invite:manage",
+    "audit:read",
+  ],
+  HR_PAYROLL: [
+    "branch:read",
+    "department:read",
+    "employee:read:all",
+    "employee:read:self",
+    "employee:write",
+    "employee:deactivate",
+    "employee:import",
+    "employee:export",
+    "audit:read",
+  ],
+  FINANCE: [
+    "branch:read",
+    "department:read",
+    "employee:read:all",
+    "employee:read:self",
+  ],
+  MANAGER: [
+    "branch:read",
+    "department:read",
+    "employee:read:branch",
+    "employee:read:self",
+    "employee:export",
+  ],
+  EMPLOYEE: ["branch:read", "department:read", "employee:read:self"],
+  FIELD_REP: ["branch:read", "department:read", "employee:read:self"],
+};
+
+export interface ActorScope {
+  userId: string;
+  organizationId: string;
+  role: OrganizationRole;
+  /** Non-null when a manager/user is scoped to a single branch/workplace. */
+  workplaceId: string | null;
+}
+
+export function hasPermission(
+  role: OrganizationRole,
+  permission: Permission,
+): boolean {
+  return ROLE_PERMISSIONS[role].includes(permission);
+}
+
+export function assertPermission(
+  role: OrganizationRole,
+  permission: Permission,
+  message?: string,
+): void {
+  if (!hasPermission(role, permission)) {
+    throw new AppError(
+      "FORBIDDEN",
+      message ?? `Your role (${role}) does not have permission: ${permission}.`,
+    );
+  }
+}
+
+/**
+ * Determines whether the caller can read a specific employee record within their
+ * active organization. Cross-organization checks are already prevented by RLS.
+ */
+export function canReadEmployeeRecord(
+  actor: ActorScope,
+  employee: {
+    organizationId: string;
+    primaryWorkplaceId: string;
+    userId: string | null;
+  },
+): boolean {
+  if (employee.organizationId !== actor.organizationId) {
+    return false;
+  }
+  if (hasPermission(actor.role, "employee:read:all")) {
+    return true;
+  }
+  if (hasPermission(actor.role, "employee:read:branch")) {
+    // Self is always visible; branch-scoped manager sees assigned branch only.
+    if (employee.userId && employee.userId === actor.userId) {
+      return true;
+    }
+    return (
+      actor.workplaceId !== null &&
+      employee.primaryWorkplaceId === actor.workplaceId
+    );
+  }
+  return employee.userId !== null && employee.userId === actor.userId;
+}
+
+export function canAssignRole(
+  actorRole: OrganizationRole,
+  targetRole: OrganizationRole,
+): boolean {
+  if (actorRole === "OWNER") {
+    return true;
+  }
+  if (actorRole === "ADMIN") {
+    return targetRole !== "OWNER" && targetRole !== "ADMIN";
+  }
+  return false;
+}
+
+export function isPrivilegedRole(role: OrganizationRole): boolean {
+  return role === "OWNER" || role === "ADMIN";
+}
