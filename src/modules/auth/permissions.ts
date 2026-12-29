@@ -25,7 +25,12 @@ export type Permission =
   | "employee:export"
   | "invite:manage"
   | "membership:manage"
-  | "audit:read";
+  | "audit:read"
+  | "policy:read"
+  | "policy:write"
+  | "policy:publish"
+  | "template:manage"
+  | "workplace:alternate:manage";
 
 const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
   OWNER: [
@@ -45,6 +50,11 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "invite:manage",
     "membership:manage",
     "audit:read",
+    "policy:read",
+    "policy:write",
+    "policy:publish",
+    "template:manage",
+    "workplace:alternate:manage",
   ],
   ADMIN: [
     "org:settings:read",
@@ -62,6 +72,11 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "employee:export",
     "invite:manage",
     "audit:read",
+    "policy:read",
+    "policy:write",
+    "policy:publish",
+    "template:manage",
+    "workplace:alternate:manage",
   ],
   HR_PAYROLL: [
     "branch:read",
@@ -73,6 +88,8 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "employee:import",
     "employee:export",
     "audit:read",
+    "policy:read",
+    "workplace:alternate:manage",
   ],
   FINANCE: [
     "branch:read",
@@ -86,9 +103,20 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "employee:read:branch",
     "employee:read:self",
     "employee:export",
+    "policy:read",
   ],
-  EMPLOYEE: ["branch:read", "department:read", "employee:read:self"],
-  FIELD_REP: ["branch:read", "department:read", "employee:read:self"],
+  EMPLOYEE: [
+    "branch:read",
+    "department:read",
+    "employee:read:self",
+    "policy:read",
+  ],
+  FIELD_REP: [
+    "branch:read",
+    "department:read",
+    "employee:read:self",
+    "policy:read",
+  ],
 };
 
 export interface ActorScope {
