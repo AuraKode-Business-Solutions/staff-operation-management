@@ -226,7 +226,7 @@ test("Phase 4 E2E: owner/manager publish roster with overnight & holiday, employ
   await ownerPage.reload();
   await ownerPage.getByLabel("Active schedule").selectOption(roster.id);
   await expect(
-    ownerPage.getByRole("cell", { name: /Neha Frontdesk/ }),
+    ownerPage.getByRole("button", { name: /Remove Night for Neha Frontdesk/ }),
   ).toBeVisible();
   await ownerPage.getByRole("button", { name: "Publish roster" }).click();
   await expect(ownerPage.getByText(/Published schedule version v1/)).toBeVisible();
