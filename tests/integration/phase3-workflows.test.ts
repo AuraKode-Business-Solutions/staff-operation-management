@@ -122,6 +122,19 @@ describe("Phase 3 workplaces, templates, effective-dated policies, and capabilit
       workplaceId: null,
     };
 
+    // Retail org must immediately start with Retail template's default attendance policy (v1)
+    const initialRetailPolicy = await previewResolvedPolicyForActor(
+      prisma,
+      retailOwner,
+      { domain: "ATTENDANCE", date: "2026-12-29" },
+    );
+    expect(initialRetailPolicy.resolved.breakHandlingMode).toBe("ACTUAL_PUNCHES");
+    expect(initialRetailPolicy.resolved.gracePeriodMinutes).toBe(10);
+    expect(initialRetailPolicy.resolved.permittedAttendanceMethods).toEqual([
+      "KIOSK",
+      "GEOFENCE",
+    ]);
+
     // Retail defaults have field_sales disabled -> creating FIELD_TERRITORY must fail with CAPABILITY_DISABLED
     await expect(
       createConfiguredWorkplace(prisma, retailOwner, {

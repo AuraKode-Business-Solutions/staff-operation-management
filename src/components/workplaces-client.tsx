@@ -62,6 +62,70 @@ export function WorkplacesClient({
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Inline edit state for existing workplaces
+  const [editingWp, setEditingWp] = useState<WorkplaceRow | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editTimezone, setEditTimezone] = useState("Asia/Kolkata");
+  const [editRadius, setEditRadius] = useState("50");
+  const [editLat, setEditLat] = useState("");
+  const [editLng, setEditLng] = useState("");
+  const [editRemote, setEditRemote] = useState(false);
+  const [editMethods, setEditMethods] = useState<string[]>(["GEOFENCE"]);
+
+  function startEditWorkplace(wp: WorkplaceRow) {
+    setEditingWp(wp);
+    setEditName(wp.name);
+    setEditTimezone(wp.timezone);
+    setEditRadius(String(wp.geofenceRadiusMeters));
+    setEditLat(wp.latitude !== null ? String(wp.latitude) : "");
+    setEditLng(wp.longitude !== null ? String(wp.longitude) : "");
+    setEditRemote(wp.allowRemoteAttendance);
+    setEditMethods([...wp.permittedAttendanceMethods]);
+    setError(null);
+    setMessage(null);
+  }
+
+  function toggleEditMethod(method: string) {
+    setEditMethods((prev) =>
+      prev.includes(method) ? prev.filter((m) => m !== method) : [...prev, method],
+    );
+  }
+
+  async function handleSaveEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!editingWp) return;
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/v1/workplaces/${editingWp.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: editName.trim(),
+          timezone: editTimezone.trim(),
+          geofenceRadiusMeters: Number(editRadius),
+          latitude: editLat.trim() ? Number(editLat) : null,
+          longitude: editLng.trim() ? Number(editLng) : null,
+          allowRemoteAttendance: editRemote,
+          permittedAttendanceMethods: editMethods,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        setError(body.error?.message ?? "Failed to update workplace.");
+        return;
+      }
+      setMessage(`Updated ${editName.trim()}.`);
+      setEditingWp(null);
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function toggleMethod(method: string) {
     setMethods((prev) =>
       prev.includes(method) ? prev.filter((m) => m !== method) : [...prev, method],
@@ -101,28 +165,6 @@ export function WorkplacesClient({
       setLat("");
       setLng("");
       setMessage("Workplace created.");
-      router.refresh();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleQuickRadiusUpdate(wp: WorkplaceRow, nextRadius: number) {
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/v1/workplaces/${wp.id}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ geofenceRadiusMeters: nextRadius }),
-      });
-      const body = (await res.json().catch(() => ({}))) as {
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        setError(body.error?.message ?? "Failed to update workplace.");
-        return;
-      }
       router.refresh();
     } finally {
       setBusy(false);
@@ -347,15 +389,10 @@ export function WorkplacesClient({
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() =>
-                        void handleQuickRadiusUpdate(
-                          wp,
-                          wp.geofenceRadiusMeters === 50 ? 100 : 50,
-                        )
-                      }
+                      onClick={() => startEditWorkplace(wp)}
                       className="ml-2 text-[var(--accent)] underline"
                     >
-                      toggle 50/100
+                      Edit
                     </button>
                   )}
                 </td>
@@ -370,6 +407,107 @@ export function WorkplacesClient({
           </tbody>
         </table>
       </div>
+
+      {editingWp && canEdit && (
+        <form
+          onSubmit={(e) => void handleSaveEdit(e)}
+          className="rounded-lg border border-teal-200 bg-white p-5 space-y-4"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-900">
+              Edit workplace: {editingWp.name} ({editingWp.code})
+            </h2>
+            <button
+              type="button"
+              onClick={() => setEditingWp(null)}
+              className="text-xs text-slate-600 underline"
+            >
+              Cancel edit
+            </button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <input
+              required
+              aria-label="Edit site name"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            />
+            <input
+              required
+              aria-label="Edit timezone"
+              value={editTimezone}
+              onChange={(e) => setEditTimezone(e.target.value)}
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            />
+            <input
+              type="number"
+              min={10}
+              max={5000}
+              required
+              aria-label="Edit geofence radius meters"
+              value={editRadius}
+              onChange={(e) => setEditRadius(e.target.value)}
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            />
+            <input
+              type="number"
+              step="any"
+              aria-label="Edit latitude"
+              placeholder="Latitude"
+              value={editLat}
+              onChange={(e) => setEditLat(e.target.value)}
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            />
+            <input
+              type="number"
+              step="any"
+              aria-label="Edit longitude"
+              placeholder="Longitude"
+              value={editLng}
+              onChange={(e) => setEditLng(e.target.value)}
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            />
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={editRemote}
+                onChange={(e) => setEditRemote(e.target.checked)}
+              />
+              Allow remote attendance
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700">
+            <span className="font-medium">Permitted methods:</span>
+            {ALL_METHODS.map((m) => (
+              <label key={m} className="flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={editMethods.includes(m)}
+                  onChange={() => toggleEditMethod(m)}
+                />
+                {m}
+              </label>
+            ))}
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditingWp(null)}
+              className="rounded-md border border-slate-300 px-4 py-1.5 text-sm font-medium text-slate-700"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={busy || editMethods.length === 0}
+              className="rounded-md bg-[var(--accent)] px-4 py-1.5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60"
+            >
+              Save changes
+            </button>
+          </div>
+        </form>
+      )}
 
       <section className="rounded-lg border border-[var(--border)] bg-white p-5 space-y-4">
         <h2 className="text-sm font-semibold text-slate-900">

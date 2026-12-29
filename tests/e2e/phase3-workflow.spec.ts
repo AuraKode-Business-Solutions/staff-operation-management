@@ -70,7 +70,9 @@ test("Phase 3 workplaces, template preview/confirm, policies, and capability enf
   // 5. Policies: resolve preview, create draft, test overlap rejection, publish future-dated version
   await page.goto("/policies");
   await page.getByRole("button", { name: "Resolve policy" }).click();
-  await expect(page.getByText("gracePeriodMinutes")).toBeVisible();
+  await expect(
+    page.getByRole("cell", { name: "gracePeriodMinutes", exact: true }),
+  ).toBeVisible();
 
   // Publish future-dated org policy superseding template default
   await page.getByLabel("Policy name").fill("2027 Tight Grace");
@@ -91,5 +93,5 @@ test("Phase 3 workplaces, template preview/confirm, policies, and capability enf
   // Preview on 2027-01-15 shows 5 min from 2027 Tight Grace
   await page.getByLabel("Preview date").fill("2027-01-15");
   await page.getByRole("button", { name: "Resolve policy" }).click();
-  await expect(page.getByText("2027 Tight Grace (v2)")).toBeVisible();
+  await expect(page.getByText(/2027 Tight Grace \(v3\)/)).toBeVisible();
 });

@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import type {
   CapabilityKey,
   IndustryTemplate,
+  Prisma,
   PrismaClient,
   RoundingRule,
   WorkplaceType,
@@ -20,6 +21,7 @@ import {
   hasPermission,
   type ActorScope,
 } from "../auth/permissions";
+import { STARTER_TEMPLATES } from "../templates/catalog";
 
 export const INDUSTRY_TEMPLATES = [
   "OFFICE",
@@ -216,6 +218,28 @@ export async function createOrganizationWithOwner(
           capabilityKey: key,
           enabled: defaults[key],
         })),
+      });
+
+      // Seed initial published org-default ATTENDANCE policy from the chosen starter template
+      // so newly onboarded orgs (e.g. Retail vs Office) immediately reflect their template rules.
+      const templateDef = STARTER_TEMPLATES[data.industryTemplate];
+      await tx.policyVersion.create({
+        data: {
+          id: randomUUID(),
+          organizationId: orgId,
+          domain: "ATTENDANCE",
+          scopeType: "ORGANIZATION",
+          scopeId: null,
+          name: `${templateDef.label} Template Default`,
+          version: 1,
+          status: "PUBLISHED",
+          effectiveFrom: new Date("2020-01-01T00:00:00.000Z"),
+          effectiveTo: null,
+          rules: templateDef.defaultAttendanceRules as unknown as Prisma.InputJsonValue,
+          authorUserId: user.id,
+          publishedByUserId: user.id,
+          publishedAt: new Date(),
+        },
       });
 
       await tx.organizationMembership.create({
