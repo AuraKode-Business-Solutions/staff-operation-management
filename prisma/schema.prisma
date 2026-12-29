@@ -1,0 +1,292 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum IndustryTemplate {
+  OFFICE
+  RETAIL
+  WAREHOUSE_DISTRIBUTION
+  HOSPITALITY
+  FIELD_SALES_SERVICES
+}
+
+enum RoundingRule {
+  HALF_UP
+  HALF_EVEN
+  DOWN
+  UP
+}
+
+enum CapabilityKey {
+  employee_portal
+  shifts
+  geofence
+  breaks
+  kiosk
+  field_sales
+  leave
+  expenses
+  payroll
+}
+
+enum WorkplaceType {
+  OFFICE
+  RETAIL_BRANCH
+  WAREHOUSE
+  FIELD_TERRITORY
+  CUSTOMER_SITE
+}
+
+enum AccountStatus {
+  ACTIVE
+  INACTIVE
+  INVITED
+}
+
+enum OrganizationRole {
+  OWNER
+  ADMIN
+  MANAGER
+  HR_PAYROLL
+  FINANCE
+  EMPLOYEE
+  FIELD_REP
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  FIELD
+}
+
+enum DeviceType {
+  KIOSK
+}
+
+enum DeviceStatus {
+  CONNECTED
+  DISCONNECTED
+  REVOKED
+}
+
+enum ActorType {
+  USER
+  DEVICE
+  SYSTEM
+  WORKER
+}
+
+/// Root tenant boundary. RLS scopes reads/writes to `app.current_organization_id`.
+model Organization {
+  id               String           @id @default(uuid()) @db.Uuid
+  slug             String           @unique
+  name             String
+  industryTemplate IndustryTemplate @map("industry_template")
+  timezone         String           @default("Asia/Kolkata")
+  currency         String           @default("INR") @db.Char(3)
+  roundingRule     RoundingRule     @default(HALF_UP) @map("rounding_rule")
+  isSynthetic      Boolean          @default(false) @map("is_synthetic")
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  capabilities OrganizationCapability[]
+  workplaces   Workplace[]
+  departments  Department[]
+  memberships  OrganizationMembership[]
+  employees    Employee[]
+  devices      DeviceRegistration[]
+  auditEvents  SystemAuditEvent[]
+
+  @@map("organizations")
+}
+
+/// Feature/capability flags enabling or disabling modules independently per organization.
+model OrganizationCapability {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  capabilityKey  CapabilityKey @map("capability_key")
+  enabled        Boolean       @default(false)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, capabilityKey], map: "organization_capabilities_org_key_unique")
+  @@map("organization_capabilities")
+}
+
+/// Offices, retail branches, warehouses, field territories, and customer sites.
+model Workplace {
+  id                   String        @id @default(uuid()) @db.Uuid
+  organizationId       String        @map("organization_id") @db.Uuid
+  code                 String
+  name                 String
+  type                 WorkplaceType
+  timezone             String        @default("Asia/Kolkata")
+  geofenceRadiusMeters Int           @default(50) @map("geofence_radius_meters")
+  latitude             Float?
+  longitude            Float?
+  isActive             Boolean       @default(true) @map("is_active")
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization      Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  memberships       OrganizationMembership[]
+  primaryEmployees  Employee[]
+  registeredDevices DeviceRegistration[]
+
+  @@unique([organizationId, id], map: "workplaces_org_id_id_key")
+  @@unique([organizationId, code], map: "workplaces_org_id_code_key")
+  @@index([organizationId, type], map: "workplaces_org_type_idx")
+  @@map("workplaces")
+}
+
+model Department {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  code           String
+  name           String
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employees    Employee[]
+
+  @@unique([organizationId, id], map: "departments_org_id_id_key")
+  @@unique([organizationId, code], map: "departments_org_id_code_key")
+  @@map("departments")
+}
+
+/// Global user account placeholder for Phase 1 fixtures.
+/// Production authentication (Better Auth sessions & MFA) is deferred to Phase 2.
+model UserAccount {
+  id          String        @id @default(uuid()) @db.Uuid
+  email       String        @unique
+  displayName String        @map("display_name")
+  status      AccountStatus @default(ACTIVE)
+  isSynthetic Boolean       @default(false) @map("is_synthetic")
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships OrganizationMembership[]
+  employees   Employee[]
+
+  @@map("user_accounts")
+}
+
+/// Links a user account to an organization with a role and optional branch scope.
+model OrganizationMembership {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  role           OrganizationRole
+  workplaceId    String?          @map("workplace_id") @db.Uuid
+  status         MembershipStatus @default(ACTIVE)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         UserAccount  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workplace    Workplace?   @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, userId], map: "organization_memberships_org_user_key")
+  @@index([userId], map: "organization_memberships_user_idx")
+  @@index([organizationId, role], map: "organization_memberships_org_role_idx")
+  @@map("organization_memberships")
+}
+
+model Employee {
+  id                 String         @id @default(uuid()) @db.Uuid
+  organizationId     String         @map("organization_id") @db.Uuid
+  userId             String?        @map("user_id") @db.Uuid
+  employeeCode       String         @map("employee_code")
+  fullName           String         @map("full_name")
+  employmentType     EmploymentType @map("employment_type")
+  status             AccountStatus  @default(ACTIVE)
+  primaryWorkplaceId String         @map("primary_workplace_id") @db.Uuid
+  departmentId       String?        @map("department_id") @db.Uuid
+  managerEmployeeId  String?        @map("manager_employee_id") @db.Uuid
+  joinDate           DateTime       @map("join_date") @db.Date
+  exitDate           DateTime?      @map("exit_date") @db.Date
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user             UserAccount? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  primaryWorkplace Workplace    @relation(fields: [organizationId, primaryWorkplaceId], references: [organizationId, id], onDelete: Restrict)
+  department       Department?  @relation(fields: [organizationId, departmentId], references: [organizationId, id], onDelete: Restrict)
+  manager          Employee?    @relation("EmployeeManager", fields: [organizationId, managerEmployeeId], references: [organizationId, id], onDelete: Restrict)
+  directReports    Employee[]   @relation("EmployeeManager")
+
+  @@unique([organizationId, id], map: "employees_org_id_id_key")
+  @@unique([organizationId, employeeCode], map: "employees_org_id_code_key")
+  @@unique([organizationId, userId], map: "employees_org_id_user_id_key")
+  @@index([organizationId, status, primaryWorkplaceId], map: "employees_org_status_workplace_idx")
+  @@map("employees")
+}
+
+/// Shared kiosk device registry. Device pairing, PIN auth, and revocation are deferred to Phase 8.
+model DeviceRegistration {
+  id              String       @id @default(uuid()) @db.Uuid
+  organizationId  String       @map("organization_id") @db.Uuid
+  workplaceId     String       @map("workplace_id") @db.Uuid
+  deviceCode      String       @map("device_code")
+  label           String
+  type            DeviceType   @default(KIOSK)
+  status          DeviceStatus @default(DISCONNECTED)
+  lastHeartbeatAt DateTime?    @map("last_heartbeat_at") @db.Timestamptz(3)
+  isSynthetic     Boolean      @default(false) @map("is_synthetic")
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workplace    Workplace    @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, deviceCode], map: "device_registrations_org_code_key")
+  @@index([organizationId, status], map: "device_registrations_org_status_idx")
+  @@map("device_registrations")
+}
+
+/// Append-only structural audit event log.
+model SystemAuditEvent {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String?   @map("organization_id") @db.Uuid
+  actorType      ActorType @map("actor_type")
+  actorId        String?   @map("actor_id")
+  action         String
+  entityType     String    @map("entity_type")
+  entityId       String    @map("entity_id")
+  metadata       Json      @default("{}")
+  correlationId  String?   @map("correlation_id")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt(sort: Desc)], map: "system_audit_events_org_created_idx")
+  @@index([entityType, entityId], map: "system_audit_events_entity_idx")
+  @@map("system_audit_events")
+}
+
+/// Operational proof table written by the pg-boss worker process.
+model WorkerHeartbeat {
+  id         String   @id @default(uuid()) @db.Uuid
+  workerId   String   @map("worker_id")
+  jobName    String   @map("job_name")
+  status     String
+  payload    Json     @default("{}")
+  recordedAt DateTime @default(now()) @map("recorded_at") @db.Timestamptz(3)
+
+  @@index([recordedAt(sort: Desc)], map: "worker_heartbeats_recorded_at_idx")
+  @@map("worker_heartbeats")
+}

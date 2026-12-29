@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Validate, Test & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: staff_ops
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_admin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d staff_ops"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://app_runtime:app_runtime_local@localhost:5432/staff_ops?schema=public
+      MIGRATION_DATABASE_URL: postgresql://app_migrator:app_migrator_local@localhost:5432/staff_ops?schema=public
+      ALLOW_SYNTHETIC_FIXTURES: "true"
+      APP_BASE_URL: http://127.0.0.1:3000
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Initialize PostgreSQL roles
+        env:
+          PGPASSWORD: postgres_ci_admin
+        run: psql -h localhost -U postgres -d staff_ops -f prisma/sql/00_init_roles.sql
+
+      - name: Validate Prisma schema & generate client
+        run: pnpm db:validate && pnpm db:generate
+
+      - name: Run database migrations (migrator role)
+        env:
+          DATABASE_URL: ${{ env.MIGRATION_DATABASE_URL }}
+        run: pnpm db:migrate && pnpm db:migrate:status
+
+      - name: Initialize pg-boss queue schema (migrator role)
+        run: pnpm worker:migrate
+
+      - name: Ensure restricted runtime grants
+        env:
+          PGPASSWORD: postgres_ci_admin
+        run: psql -h localhost -U postgres -d staff_ops -f prisma/sql/01_grant_runtime.sql
+
+      - name: Seed synthetic fixtures (idempotency check — runs twice)
+        run: pnpm db:seed && pnpm db:seed
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck (web & worker)
+        run: pnpm typecheck
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Integration tests (real PostgreSQL + RLS + worker)
+        run: pnpm test:integration
+
+      - name: Build web app & worker
+        run: pnpm build && pnpm build:worker
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Playwright smoke tests
+        run: pnpm test:e2e

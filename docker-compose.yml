@@ -1,0 +1,30 @@
+# Local PostgreSQL development environment
+# Usage: docker compose up -d postgres  (or: docker-compose up -d postgres)
+#
+# Creates database `staff_ops` along with:
+#   - `app_migrator` (migration/DDL owner role)
+#   - `app_runtime`  (restricted NOBYPASSRLS runtime role used by web + worker)
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: staff-ops-postgres
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_DB: staff_ops
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_local_admin
+    volumes:
+      - staff_ops_pgdata:/var/lib/postgresql/data
+      - ./prisma/sql/00_init_roles.sql:/docker-entrypoint-initdb.d/00_init_roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d staff_ops"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  staff_ops_pgdata:
