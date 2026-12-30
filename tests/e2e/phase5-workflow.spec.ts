@@ -176,7 +176,7 @@ test("Phase 5 E2E: simulated GPS mobile clock-in/out, outside rejection, review 
     .fill("Verified with supervisor");
   await ownerPage.getByRole("button", { name: "Approve" }).click();
   await expect(
-    ownerPage.getByText(/Request approved. The original punch event was kept intact./),
+    ownerPage.getByText(/Request approved and daily hours recalculated./),
   ).toBeVisible();
 
   await ownerCtx.close();
