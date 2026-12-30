@@ -135,7 +135,7 @@ export function SettingsClient({
 
       <section className="rounded-lg border border-[var(--border)] bg-white p-5 space-y-4">
         <h2 className="text-sm font-semibold text-slate-900">
-          Branches &amp; Workplaces
+          Branches &amp; work locations
         </h2>
         <form
           onSubmit={(e) => void handleAddBranch(e)}
@@ -250,11 +250,11 @@ export function SettingsClient({
 
       <section className="rounded-lg border border-[var(--border)] bg-white p-5 space-y-3">
         <h2 className="text-sm font-semibold text-slate-900">
-          Module Capabilities
+          Features your business uses
         </h2>
         <p className="text-xs text-slate-500">
-          Foundation toggles for upcoming phases. Disabling a module preserves
-          historical data.
+          Turn features on or off anytime. Turning a feature off keeps all past
+          records safely visible.
         </p>
         <div className="grid gap-3 sm:grid-cols-3">
           {capabilities.map((cap) => (

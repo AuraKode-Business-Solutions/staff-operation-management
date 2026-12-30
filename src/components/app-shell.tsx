@@ -38,7 +38,8 @@ const ROLE_LABELS: Record<OrganizationRole, string> = {
 };
 
 function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const cleaned = name.replace(/\([^)]*\)/g, "").trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "SO";
   if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
   return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
@@ -72,27 +73,34 @@ export function AppShell({
 
   const groups = [
     {
+      heading: "Start here",
+      items: [
+        { href: "/home", label: "Home", show: true },
+        { href: "/portal", label: "Portal", show: true },
+        { href: "/help", label: "How to use", show: true },
+      ],
+    },
+    {
       heading: "Daily operations",
       items: [
         { href: "/attendance", label: "Attendance", show: true },
         { href: "/attendance/review", label: "Reviews", show: canReviewAttendance },
-        { href: "/kiosk/admin", label: "Kiosk", show: canReviewAttendance },
         { href: "/rosters", label: "Rosters", show: canManageRosters },
         { href: "/schedule", label: "My Schedule", show: true },
+        { href: "/leave", label: "Leave", show: true },
+        { href: "/kiosk/admin", label: "Kiosk", show: canReviewAttendance },
       ].filter((i) => i.show),
     },
     {
-      heading: "People & leave",
+      heading: "People",
       items: [
-        { href: "/portal", label: "Portal", show: true },
-        { href: "/leave", label: "Leave", show: true },
         { href: "/employees", label: "Staff", show: true },
         { href: "/invites", label: "Invites", show: canManageOrg },
         { href: "/employees/import", label: "Import CSV", show: canImport },
       ].filter((i) => i.show),
     },
     {
-      heading: "Configuration",
+      heading: "Setup & settings",
       items: [
         {
           href: "/workplaces",
@@ -153,11 +161,11 @@ export function AppShell({
     <div className="min-h-screen flex flex-col lg:flex-row bg-[var(--canvas-bg)] text-[var(--on-surface)]">
       {/* Persistent Desktop Navy Sidebar (#0A1A2D) */}
       <aside className="hidden lg:flex lg:w-[248px] lg:shrink-0 lg:flex-col bg-sidebar-navy text-sidebar-on-navy border-r border-sidebar-navy-hover sticky top-0 h-screen">
-        <div className="px-4 py-5 border-b border-sidebar-navy-hover flex items-center gap-3">
+        <div className="px-4 py-4 border-b border-sidebar-navy-hover flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-brand-primary flex items-center justify-center text-white font-bold text-sm shrink-0">
             SO
           </div>
-          <Link href="/employees" className="min-w-0">
+          <Link href="/home" className="min-w-0">
             <div className="text-sm font-semibold text-sidebar-on-navy leading-tight truncate">
               Staff Operations
             </div>
@@ -168,7 +176,7 @@ export function AppShell({
         </div>
 
         {/* Active organization switcher */}
-        <div className="px-3 py-4 border-b border-sidebar-navy-hover space-y-2">
+        <div className="px-3 py-3.5 border-b border-sidebar-navy-hover space-y-2">
           <label
             htmlFor="org-switcher"
             className="block text-[11px] font-semibold uppercase tracking-wide text-sidebar-muted px-1"
@@ -181,7 +189,7 @@ export function AppShell({
             disabled={switching}
             value={activeMembership.organizationId}
             onChange={(e) => void handleOrgSwitch(e.target.value)}
-            className="w-full min-h-[40px] rounded-lg bg-sidebar-navy-hover border border-sidebar-muted/30 text-sidebar-on-navy text-xs font-medium px-2.5 focus:outline-none focus:ring-2 focus:ring-teal-accent"
+            className="w-full min-h-[38px] rounded-lg bg-sidebar-navy-hover border border-sidebar-muted/30 text-sidebar-on-navy text-xs font-medium px-2.5 focus:outline-none focus:ring-2 focus:ring-teal-accent"
           >
             {memberships.map((m) => (
               <option key={m.organizationId} value={m.organizationId}>
@@ -199,11 +207,11 @@ export function AppShell({
 
         <nav
           aria-label="Primary navigation"
-          className="flex-1 px-2 py-4 flex flex-col gap-5 overflow-y-auto"
+          className="flex-1 px-2 py-2.5 flex flex-col gap-3 overflow-y-auto"
         >
           {groups.map((group) => (
             <div key={group.heading}>
-              <div className="px-2.5 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted/80">
+              <div className="px-2.5 mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-sidebar-muted/80">
                 {group.heading}
               </div>
               <ul className="flex flex-col gap-0.5">
@@ -215,7 +223,7 @@ export function AppShell({
                         href={item.href}
                         aria-current={active ? "page" : undefined}
                         className={cn(
-                          "flex items-center px-2.5 py-2 rounded-lg text-sm font-medium transition-colors border-l-2",
+                          "flex items-center px-2.5 py-1 rounded-lg text-[13px] font-medium transition-colors border-l-2",
                           active
                             ? "bg-sidebar-navy-hover text-sidebar-on-navy border-teal-accent"
                             : "border-transparent text-sidebar-muted hover:bg-sidebar-navy-hover hover:text-sidebar-on-navy",
@@ -231,9 +239,9 @@ export function AppShell({
           ))}
         </nav>
 
-        <div className="p-3 border-t border-sidebar-navy-hover space-y-3">
+        <div className="p-3 border-t border-sidebar-navy-hover space-y-2.5">
           <div className="flex items-center gap-2.5 px-1">
-            <div className="w-9 h-9 rounded-full bg-brand-primary text-white flex items-center justify-center text-xs font-semibold shrink-0">
+            <div className="w-8 h-8 rounded-full bg-brand-primary text-white flex items-center justify-center text-xs font-semibold shrink-0">
               {initials}
             </div>
             <div className="min-w-0">
@@ -258,11 +266,10 @@ export function AppShell({
         </div>
       </aside>
 
-      {/* Main Column */}
+      {/* Main Column — fluid wide workspace up to 1680px so 1440/1920px screens never look like a narrow phone */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top bar — Mobile/Tablet Navy Bar, Desktop Subtle Context Bar */}
         <header className="sticky top-0 z-20 bg-sidebar-navy text-sidebar-on-navy lg:bg-white/95 lg:text-slate-900 border-b border-sidebar-navy-hover lg:border-outline-soft backdrop-blur">
-          <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4 py-3 lg:px-6">
+          <div className="flex w-full items-center justify-between gap-3 px-4 py-3 lg:px-8">
             <div className="flex min-w-0 items-center gap-2.5">
               <button
                 type="button"
@@ -286,7 +293,13 @@ export function AppShell({
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-3">
+              <Link
+                href="/help"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-sidebar-muted/30 lg:border-outline-soft px-2.5 py-1.5 text-xs font-semibold text-sidebar-on-navy lg:text-slate-700 hover:bg-sidebar-navy-hover lg:hover:bg-surface-container"
+              >
+                How to use
+              </Link>
               <div className="text-right leading-tight hidden sm:block">
                 <p className="text-xs font-semibold lg:text-slate-900">
                   {user.displayName}
@@ -309,7 +322,6 @@ export function AppShell({
             </div>
           </div>
 
-          {/* Mobile/Tablet Org Switcher */}
           {memberships.length > 1 && (
             <div className="border-t border-sidebar-navy-hover px-4 py-2 lg:hidden">
               <select
@@ -328,7 +340,6 @@ export function AppShell({
             </div>
           )}
 
-          {/* Mobile/Tablet Drawer */}
           {mobileMenuOpen && (
             <nav
               aria-label="Mobile navigation"
@@ -376,19 +387,19 @@ export function AppShell({
           {switchError && (
             <div
               role="alert"
-              className="mx-auto max-w-[1200px] px-4 pb-3 text-xs text-red-300 lg:text-red-700 lg:px-6"
+              className="w-full px-4 pb-3 text-xs text-red-300 lg:text-red-700 lg:px-8"
             >
               {switchError}
             </div>
           )}
         </header>
 
-        <main className="flex-1 mx-auto w-full max-w-[1200px] px-4 py-5 pb-24 lg:px-6 lg:py-7 lg:pb-10">
+        <main className="flex-1 w-full max-w-[1680px] mx-auto px-4 py-5 pb-24 md:px-6 lg:px-8 lg:py-7 lg:pb-10">
           {children}
         </main>
       </div>
 
-      {/* Stitch Mobile Bottom Navigation (phone & small tablet) */}
+      {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Quick mobile navigation"
         className="fixed bottom-0 left-0 right-0 z-20 grid grid-cols-4 border-t border-outline-soft bg-white px-2 py-1 lg:hidden"

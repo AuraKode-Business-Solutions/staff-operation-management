@@ -277,18 +277,26 @@ export function WorkplacesClient({
           </p>
         </div>
 
-        {canEdit && workplaces.length > 0 && (
-          <button
-            type="button"
-            onClick={() => {
-              setShowAdd((v) => !v);
-              setEditingWp(null);
-            }}
-            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="/help#getting-started"
+            className="inline-flex min-h-[38px] items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
-            {showAdd ? "Close form" : "+ Add location"}
-          </button>
-        )}
+            How to use
+          </a>
+          {canEdit && workplaces.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowAdd((v) => !v);
+                setEditingWp(null);
+              }}
+              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
+            >
+              {showAdd ? "Close form" : "+ Add location"}
+            </button>
+          )}
+        </div>
       </div>
 
       {error && (
