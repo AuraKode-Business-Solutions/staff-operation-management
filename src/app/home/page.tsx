@@ -115,7 +115,7 @@ export default async function RoleHomePage() {
                   className="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-[#F8F9FC] transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#EEF2FF] text-[#4F46E5]">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#E7F3EF] text-[#0D5C4B]">
                       <Icon size={16} />
                     </span>
                     <div className="min-w-0">
