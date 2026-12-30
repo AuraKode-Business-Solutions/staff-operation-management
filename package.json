@@ -26,6 +26,7 @@
     "db:migrate:dev": "prisma migrate dev",
     "db:migrate:status": "prisma migrate status",
     "db:seed": "tsx prisma/seed.ts",
+    "demo:start": "DATABASE_URL=\"${DEMO_DATABASE_URL:-postgresql://app_runtime:app_runtime_local@localhost:5432/staff_ops_demo?schema=public}\" BETTER_AUTH_URL=\"${DEMO_APP_URL:-http://localhost:3000}\" APP_BASE_URL=\"${DEMO_APP_URL:-http://localhost:3000}\" next dev",
     "demo:seed": "tsx prisma/seed-demo.ts",
     "demo:refresh": "tsx prisma/seed-demo.ts --refresh-dates",
     "db:validate": "prisma validate",

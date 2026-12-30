@@ -12,7 +12,7 @@
 
 import "dotenv/config";
 import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { createEmployee } from "../src/modules/directory/service";
@@ -43,6 +43,7 @@ if (process.env.NODE_ENV === "production") {
 const isRefreshDates = process.argv.includes("--refresh-dates");
 const CREDS_PATH = path.join(process.cwd(), ".demo-credentials.local.md");
 
+const EXPECTED_DEMO_DB = "staff_ops_demo";
 const DEMO_ORG_1_ID = "d0000000-0000-4000-8000-000000000001";
 const DEMO_ORG_1_SLUG = "brightleaf-bistro-demo";
 const DEMO_ORG_2_ID = "d0000000-0000-4000-8000-000000000002";
@@ -358,12 +359,97 @@ async function ensureEmployeeRecord(
   return created;
 }
 
+const REQUIRED_DEMO_TABLES = [
+  "organizations",
+  "workplaces",
+  "employees",
+  "policy_versions",
+  "shift_templates",
+  "branch_holidays",
+  "rosters",
+  "shift_assignment_revisions",
+  "attendance_sessions",
+  "attendance_punch_events",
+  "attendance_review_requests",
+] as const;
+
+async function assertDemoDatabaseAndMigrations(
+  prisma: PrismaClient,
+): Promise<string> {
+  // 1. Verify the actual connected PostgreSQL database name (never trust URL parsing alone).
+  const dbRows = await prisma.$queryRaw<Array<{ db_name: string }>>`
+    SELECT current_database() AS db_name
+  `;
+  const connectedDb = dbRows[0]?.db_name ?? "(unknown)";
+  if (connectedDb !== EXPECTED_DEMO_DB) {
+    throw new Error(
+      `ABORT: Demo seed refused to write to database "${connectedDb}". ` +
+        `Demo commands must target "${EXPECTED_DEMO_DB}". ` +
+        `Run with:\n  DATABASE_URL="postgresql://app_runtime:app_runtime_local@localhost:5432/${EXPECTED_DEMO_DB}?schema=public" pnpm demo:seed`,
+    );
+  }
+
+  // 2. Verify all required tables exist.
+  const tableRows = await prisma.$queryRaw<Array<{ tablename: string }>>`
+    SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+  `;
+  const existingTables = new Set(tableRows.map((r) => r.tablename));
+  const missingTables = REQUIRED_DEMO_TABLES.filter(
+    (t) => !existingTables.has(t),
+  );
+  if (missingTables.length > 0) {
+    throw new Error(
+      `ABORT: Database "${connectedDb}" is missing required tables: ${missingTables.join(", ")}. ` +
+        `Apply migrations first using MIGRATION_DATABASE_URL:\n` +
+        `  DATABASE_URL="postgresql://app_migrator:app_migrator_local@localhost:5432/${EXPECTED_DEMO_DB}?schema=public" pnpm db:migrate`,
+    );
+  }
+
+  // 3. Verify every checked-in Prisma migration directory is applied cleanly.
+  const migrationsDir = path.join(process.cwd(), "prisma", "migrations");
+  if (existsSync(migrationsDir)) {
+    const expectedMigrations = readdirSync(migrationsDir, {
+      withFileTypes: true,
+    })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+
+    if (!existingTables.has("_prisma_migrations")) {
+      throw new Error(
+        `ABORT: Database "${connectedDb}" does not have "_prisma_migrations". ` +
+          `Apply migrations first:\n` +
+          `  DATABASE_URL="postgresql://app_migrator:app_migrator_local@localhost:5432/${EXPECTED_DEMO_DB}?schema=public" pnpm db:migrate`,
+      );
+    }
+
+    const appliedRows = await prisma.$queryRaw<Array<{ migration_name: string }>>`
+      SELECT migration_name
+      FROM "_prisma_migrations"
+      WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL
+    `;
+    const appliedSet = new Set(appliedRows.map((r) => r.migration_name));
+    const missingMigrations = expectedMigrations.filter(
+      (name) => !appliedSet.has(name),
+    );
+    if (missingMigrations.length > 0) {
+      throw new Error(
+        `ABORT: Database "${connectedDb}" is missing migrations: ${missingMigrations.join(", ")}. ` +
+          `Apply migrations first:\n` +
+          `  DATABASE_URL="postgresql://app_migrator:app_migrator_local@localhost:5432/${EXPECTED_DEMO_DB}?schema=public" pnpm db:migrate`,
+      );
+    }
+  }
+
+  return connectedDb;
+}
+
 async function main() {
   const prisma = new PrismaClient();
-  const dbUrl = process.env.DATABASE_URL ?? "";
-  const dbName = dbUrl.split("/").pop()?.split("?")[0] ?? "staff_ops_demo";
 
   try {
+    const dbName = await assertDemoDatabaseAndMigrations(prisma);
+
     const existingPasswords = loadExistingPasswords();
     const passwords: Record<string, string> = {};
     const userIds: Record<string, string> = {};

@@ -101,6 +101,30 @@ Both processes read `DATABASE_URL` (`app_runtime`) from `.env`. Open `http://loc
 - `GET http://localhost:3000/api/v1/health` — web liveness check
 - `GET http://localhost:3000/api/v1/ready` — database + worker heartbeat readiness
 
+## Local Demo Database (`staff_ops_demo`)
+
+Keep the populated Phase 5 demo separate from your `staff_ops` development database (`pnpm dev` continues using `.env` / `staff_ops`).
+
+```bash
+# One-time setup for the dedicated demo database
+createdb -h localhost -p 5432 staff_ops_demo
+psql -h localhost -p 5432 -d staff_ops_demo -f prisma/sql/00_init_roles.sql
+DATABASE_URL="postgresql://app_migrator:app_migrator_local@localhost:5432/staff_ops_demo?schema=public" pnpm db:migrate
+MIGRATION_DATABASE_URL="postgresql://app_migrator:app_migrator_local@localhost:5432/staff_ops_demo?schema=public" DATABASE_URL="postgresql://app_migrator:app_migrator_local@localhost:5432/staff_ops_demo?schema=public" pnpm worker:migrate
+psql -h localhost -p 5432 -d staff_ops_demo -f prisma/sql/01_grant_runtime.sql
+
+# Seed (safe to rerun) and refresh published demo schedules for today
+DATABASE_URL="postgresql://app_runtime:app_runtime_local@localhost:5432/staff_ops_demo?schema=public" pnpm demo:seed
+DATABASE_URL="postgresql://app_runtime:app_runtime_local@localhost:5432/staff_ops_demo?schema=public" pnpm demo:refresh
+
+# Start the web app directly against staff_ops_demo (overrides .env DATABASE_URL)
+pnpm demo:start
+```
+
+- `pnpm demo:seed` and `pnpm demo:refresh` verify via PostgreSQL that they are connected to `staff_ops_demo` and that all required tables and checked-in migrations are applied **before** writing any data. Pointing either command at `staff_ops` (or any other database) aborts cleanly without modifying records.
+- `pnpm demo:seed` refuses to run when `NODE_ENV=production`.
+- Generated local-only demo credentials are written to gitignored `.demo-credentials.local.md` (never committed or logged).
+
 ## Synthetic Fixtures
 
 The seed loads three separate synthetic organizations using non-routable `.example.invalid` emails and zero committed credentials:
