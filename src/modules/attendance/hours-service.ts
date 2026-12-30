@@ -110,8 +110,30 @@ export async function recalculateDailyRecordTx(
     480,
   );
 
+  // Look up any APPROVED leave covering this work date (Phase 7 half-day reconciliation)
+  const workDateIso = session.workDate.toISOString().slice(0, 10);
+  const overlappingApprovedLeaves = await tx.leaveRequest.findMany({
+    where: {
+      organizationId,
+      employeeId: session.employeeId,
+      status: "APPROVED",
+      startDate: { lte: session.workDate },
+      endDate: { gte: session.workDate },
+    },
+    include: {
+      leaveType: { select: { name: true, isPaid: true } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  const matchingLeave = overlappingApprovedLeaves.find((lr) => {
+    const counted = Array.isArray(lr.countedDates)
+      ? (lr.countedDates as Array<{ date?: string }>)
+      : [];
+    return counted.some((c) => c.date === workDateIso);
+  });
+
   const calc = calculateDailyAttendance({
-    workDate: session.workDate.toISOString().slice(0, 10),
+    workDate: workDateIso,
     timezone: session.timezone,
     rawClockInAt: session.clockInAt,
     rawClockOutAt: session.clockOutAt,
@@ -141,6 +163,14 @@ export async function recalculateDailyRecordTx(
     shiftAssignmentRevisionId: session.shiftAssignmentRevisionId,
     policyVersionId: session.policyVersionId,
     isUnscheduled: session.isUnscheduled,
+    approvedLeave: matchingLeave
+      ? {
+          leaveRequestId: matchingLeave.id,
+          leaveTypeName: matchingLeave.leaveType.name,
+          isPaid: matchingLeave.leaveType.isPaid,
+          halfDaySession: matchingLeave.halfDaySession,
+        }
+      : null,
   });
 
   const now = new Date();
@@ -572,21 +602,87 @@ export async function getPayableTimeInputs(
         isEarlyDeparture: true,
         earlyDepartureMinutes: true,
         isMinimumHoursShort: true,
+        trace: true,
       },
       orderBy: [{ employeeId: "asc" }, { workDate: "asc" }],
     });
 
+    const formatted = rows.map((r) => {
+      const traceObj =
+        r.trace && typeof r.trace === "object" && !Array.isArray(r.trace)
+          ? (r.trace as Record<string, unknown>)
+          : {};
+      const approvedLeave =
+        traceObj.approvedLeave &&
+        typeof traceObj.approvedLeave === "object" &&
+        !Array.isArray(traceObj.approvedLeave)
+          ? (traceObj.approvedLeave as {
+              leaveRequestId: string;
+              leaveTypeName: string;
+              isPaid: boolean;
+              halfDaySession: "FULL_DAY" | "FIRST_HALF" | "SECOND_HALF";
+            })
+          : null;
+      return {
+        id: r.id,
+        sessionId: r.sessionId,
+        employeeId: r.employeeId,
+        workplaceId: r.workplaceId,
+        workDate: r.workDate,
+        timezone: r.timezone,
+        shiftAssignmentRevisionId: r.shiftAssignmentRevisionId,
+        policyVersionId: r.policyVersionId,
+        payableRegularMinutes: r.payableRegularMinutes,
+        payableOvertimeMinutes: r.payableOvertimeMinutes,
+        isLate: r.isLate,
+        lateMinutes: r.lateMinutes,
+        isEarlyDeparture: r.isEarlyDeparture,
+        earlyDepartureMinutes: r.earlyDepartureMinutes,
+        isMinimumHoursShort: r.isMinimumHoursShort,
+        approvedLeave,
+      };
+    });
+
+    // Also summarize approved leave requests in range separately (paid vs unpaid)
+    const leaveWhere: Prisma.LeaveRequestWhereInput = {
+      organizationId: actor.organizationId,
+      status: "APPROVED",
+    };
+    if (params?.fromDate || params?.toDate) {
+      leaveWhere.startDate = params?.toDate
+        ? { lte: new Date(`${params.toDate}T00:00:00.000Z`) }
+        : undefined;
+      leaveWhere.endDate = params?.fromDate
+        ? { gte: new Date(`${params.fromDate}T00:00:00.000Z`) }
+        : undefined;
+    }
+    const approvedLeaveRows = await tx.leaveRequest.findMany({
+      where: leaveWhere,
+      select: {
+        totalHundredths: true,
+        leaveType: { select: { isPaid: true } },
+      },
+    });
+    const paidLeaveHundredths = approvedLeaveRows
+      .filter((l) => l.leaveType.isPaid)
+      .reduce((s, l) => s + l.totalHundredths, 0);
+    const unpaidLeaveHundredths = approvedLeaveRows
+      .filter((l) => !l.leaveType.isPaid)
+      .reduce((s, l) => s + l.totalHundredths, 0);
+
     return {
-      finalizedCount: rows.length,
-      totalRegularMinutes: rows.reduce(
+      finalizedCount: formatted.length,
+      totalRegularMinutes: formatted.reduce(
         (sum, r) => sum + r.payableRegularMinutes,
         0,
       ),
-      totalApprovedOvertimeMinutes: rows.reduce(
+      totalApprovedOvertimeMinutes: formatted.reduce(
         (sum, r) => sum + r.payableOvertimeMinutes,
         0,
       ),
-      records: rows,
+      paidLeaveHundredths,
+      unpaidLeaveHundredths,
+      records: formatted,
     };
   });
 }

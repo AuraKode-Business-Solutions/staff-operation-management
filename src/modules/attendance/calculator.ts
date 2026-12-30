@@ -52,6 +52,13 @@ export interface DailyCalcInput {
   shiftAssignmentRevisionId?: string | null;
   policyVersionId?: string | null;
   isUnscheduled?: boolean;
+  /** Optional approved leave covering this work date (Phase 7). Never inflates worked/OT minutes. */
+  approvedLeave?: {
+    leaveRequestId: string;
+    leaveTypeName: string;
+    isPaid: boolean;
+    halfDaySession: "FULL_DAY" | "FIRST_HALF" | "SECOND_HALF";
+  } | null;
 }
 
 export interface PairedBreak {
@@ -245,37 +252,77 @@ export function calculateDailyAttendance(input: DailyCalcInput): DailyCalcResult
     );
 
     // Strictly apply ONLY the configured break mode (NO double deduction!)
+    // On an approved half-day leave, do not deduct a full-day fixed lunch break
+    // from a single half-shift worked without a break.
+    const isHalfDayLeave =
+      input.approvedLeave?.halfDaySession === "FIRST_HALF" ||
+      input.approvedLeave?.halfDaySession === "SECOND_HALF";
     if (breakMinutesOverride !== null) {
       deductedBreakMinutes = breakMinutesOverride;
     } else if (input.policy.breakHandlingMode === "FIXED_DEDUCTION") {
-      deductedBreakMinutes = Math.min(presenceMinutes, fixedBreakMinutes);
+      const effectiveFixed =
+        isHalfDayLeave &&
+        presenceMinutes < input.policy.overtimeThresholdMinutes
+          ? 0
+          : fixedBreakMinutes;
+      deductedBreakMinutes = Math.min(presenceMinutes, effectiveFixed);
     } else if (input.policy.breakHandlingMode === "ACTUAL_PUNCHES") {
       deductedBreakMinutes = Math.min(presenceMinutes, actualBreakMinutes);
     } else {
+      const effectiveFixed =
+        isHalfDayLeave &&
+        presenceMinutes < input.policy.overtimeThresholdMinutes
+          ? 0
+          : fixedBreakMinutes;
       deductedBreakMinutes = Math.min(
         presenceMinutes,
-        Math.max(fixedBreakMinutes, actualBreakMinutes),
+        Math.max(effectiveFixed, actualBreakMinutes),
       );
     }
 
     netWorkingMinutes = Math.max(0, presenceMinutes - deductedBreakMinutes);
   }
 
-  // Late arrival check (exact boundary: <= scheduledStart + grace is ON TIME!)
+  const approvedLeave = input.approvedLeave ?? null;
+  const shiftMidpointMs =
+    input.scheduledStartAtUtc && input.scheduledEndAtUtc
+      ? Math.round(
+          (input.scheduledStartAtUtc.getTime() +
+            input.scheduledEndAtUtc.getTime()) /
+            2,
+        )
+      : null;
+
+  // Adjust expected window for approved half-day leave (without inflating worked/OT minutes)
+  const expectedStartMs =
+    approvedLeave?.halfDaySession === "FIRST_HALF" && shiftMidpointMs !== null
+      ? shiftMidpointMs
+      : (input.scheduledStartAtUtc?.getTime() ?? null);
+  const expectedEndMs =
+    approvedLeave?.halfDaySession === "SECOND_HALF" && shiftMidpointMs !== null
+      ? shiftMidpointMs
+      : (input.scheduledEndAtUtc?.getTime() ?? null);
+  const effectiveMinFullDayMinutes =
+    approvedLeave?.halfDaySession === "FIRST_HALF" ||
+    approvedLeave?.halfDaySession === "SECOND_HALF"
+      ? Math.round(input.policy.minimumFullDayMinutes / 2)
+      : input.policy.minimumFullDayMinutes;
+
+  // Late arrival check (exact boundary: <= expectedStart + grace is ON TIME!)
   let isLate = false;
   let lateMinutes = 0;
-  if (effectiveClockInAt && input.scheduledStartAtUtc) {
+  if (
+    approvedLeave?.halfDaySession !== "FULL_DAY" &&
+    effectiveClockInAt &&
+    expectedStartMs !== null
+  ) {
     const thresholdMs =
-      input.scheduledStartAtUtc.getTime() +
-      input.policy.gracePeriodMinutes * 60_000;
+      expectedStartMs + input.policy.gracePeriodMinutes * 60_000;
     if (effectiveClockInAt.getTime() > thresholdMs) {
       isLate = true;
       lateMinutes = Math.max(
         1,
-        Math.round(
-          (effectiveClockInAt.getTime() - input.scheduledStartAtUtc.getTime()) /
-            60_000,
-        ),
+        Math.round((effectiveClockInAt.getTime() - expectedStartMs) / 60_000),
       );
       exceptionReasons.push(
         `Clocked in ${lateMinutes} minute${lateMinutes === 1 ? "" : "s"} after your shift started`,
@@ -283,21 +330,21 @@ export function calculateDailyAttendance(input: DailyCalcInput): DailyCalcResult
     }
   }
 
-  // Early departure check (exact boundary: >= scheduledEnd - earlyGrace is OK!)
+  // Early departure check (exact boundary: >= expectedEnd - earlyGrace is OK!)
   let isEarlyDeparture = false;
   let earlyDepartureMinutes = 0;
-  if (effectiveClockOutAt && input.scheduledEndAtUtc) {
+  if (
+    approvedLeave?.halfDaySession !== "FULL_DAY" &&
+    effectiveClockOutAt &&
+    expectedEndMs !== null
+  ) {
     const earlyThresholdMs =
-      input.scheduledEndAtUtc.getTime() -
-      input.policy.earlyGraceMinutes * 60_000;
+      expectedEndMs - input.policy.earlyGraceMinutes * 60_000;
     if (effectiveClockOutAt.getTime() < earlyThresholdMs) {
       isEarlyDeparture = true;
       earlyDepartureMinutes = Math.max(
         1,
-        Math.round(
-          (input.scheduledEndAtUtc.getTime() - effectiveClockOutAt.getTime()) /
-            60_000,
-        ),
+        Math.round((expectedEndMs - effectiveClockOutAt.getTime()) / 60_000),
       );
       exceptionReasons.push(
         `Left ${earlyDepartureMinutes} minute${earlyDepartureMinutes === 1 ? "" : "s"} before your shift ended`,
@@ -315,12 +362,29 @@ export function calculateDailyAttendance(input: DailyCalcInput): DailyCalcResult
     exceptionReasons.push("Unscheduled workday");
   }
 
-  // Minimum hours check (complete days only)
+  // Minimum hours check (complete days only).
+  // On an approved half-day leave, do not raise a false minimum-hours flag
+  // solely because the employee arrived or left within their allowed grace window.
+  const isHalfDayApproved =
+    approvedLeave?.halfDaySession === "FIRST_HALF" ||
+    approvedLeave?.halfDaySession === "SECOND_HALF";
+  const minHoursCheckThreshold =
+    isHalfDayApproved && !isLate && !isEarlyDeparture
+      ? Math.max(
+          0,
+          effectiveMinFullDayMinutes -
+            (input.policy.gracePeriodMinutes + input.policy.earlyGraceMinutes),
+        )
+      : effectiveMinFullDayMinutes;
   let isMinimumHoursShort = false;
-  if (!isIncomplete && netWorkingMinutes < input.policy.minimumFullDayMinutes) {
+  if (
+    approvedLeave?.halfDaySession !== "FULL_DAY" &&
+    !isIncomplete &&
+    netWorkingMinutes < minHoursCheckThreshold
+  ) {
     isMinimumHoursShort = true;
     exceptionReasons.push(
-      `Worked ${formatDurationMinutes(netWorkingMinutes)}, below minimum ${formatDurationMinutes(input.policy.minimumFullDayMinutes)}`,
+      `Worked ${formatDurationMinutes(netWorkingMinutes)}, below minimum ${formatDurationMinutes(effectiveMinFullDayMinutes)}`,
     );
   }
 
@@ -360,6 +424,17 @@ export function calculateDailyAttendance(input: DailyCalcInput): DailyCalcResult
     employeeStatusMessage = "Waiting for manager review (unfinished break)";
   } else if (input.hasPendingReview) {
     employeeStatusMessage = "Waiting for manager review";
+  } else if (
+    approvedLeave &&
+    (approvedLeave.halfDaySession === "FIRST_HALF" ||
+      approvedLeave.halfDaySession === "SECOND_HALF") &&
+    effectiveClockOutAt
+  ) {
+    const workedPortion =
+      approvedLeave.halfDaySession === "FIRST_HALF" ? "Afternoon" : "Morning";
+    const leavePortion =
+      approvedLeave.halfDaySession === "FIRST_HALF" ? "morning" : "afternoon";
+    employeeStatusMessage = `${workedPortion} worked (${formatDurationMinutes(netWorkingMinutes)}) · Approved ${leavePortion} ${approvedLeave.leaveTypeName} (${approvedLeave.isPaid ? "paid" : "unpaid"})`;
   } else if (!effectiveClockOutAt && isLate) {
     employeeStatusMessage = `Clocked in ${lateMinutes} minute${lateMinutes === 1 ? "" : "s"} after your shift started`;
   } else if (!effectiveClockOutAt) {
@@ -414,7 +489,28 @@ export function calculateDailyAttendance(input: DailyCalcInput): DailyCalcResult
       gracePeriodMinutes: input.policy.gracePeriodMinutes,
       earlyGraceMinutes: input.policy.earlyGraceMinutes,
       minimumFullDayMinutes: input.policy.minimumFullDayMinutes,
+      effectiveMinimumFullDayMinutes: effectiveMinFullDayMinutes,
       overtimeThresholdMinutes: input.policy.overtimeThresholdMinutes,
+      approvedLeave: approvedLeave
+        ? {
+            leaveRequestId: approvedLeave.leaveRequestId,
+            leaveTypeName: approvedLeave.leaveTypeName,
+            isPaid: approvedLeave.isPaid,
+            halfDaySession: approvedLeave.halfDaySession,
+            workedPortionLabel:
+              approvedLeave.halfDaySession === "FIRST_HALF"
+                ? "Afternoon worked"
+                : approvedLeave.halfDaySession === "SECOND_HALF"
+                  ? "Morning worked"
+                  : null,
+            leavePortionLabel:
+              approvedLeave.halfDaySession === "FIRST_HALF"
+                ? "Morning leave"
+                : approvedLeave.halfDaySession === "SECOND_HALF"
+                  ? "Afternoon leave"
+                  : "Full-day leave",
+          }
+        : null,
     },
   };
 }

@@ -64,7 +64,9 @@ export function AppShell({
     activeMembership.role === "MANAGER";
 
   const navItems = [
+    { href: "/portal", label: "Portal", show: true },
     { href: "/attendance", label: "Attendance", show: true },
+    { href: "/leave", label: "Leave", show: true },
     { href: "/attendance/review", label: "Reviews", show: canReviewAttendance },
     { href: "/employees", label: "Staff", show: true },
     { href: "/rosters", label: "Rosters", show: canManageRosters },
