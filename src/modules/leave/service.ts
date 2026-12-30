@@ -26,11 +26,13 @@ import { recalculateDailyRecordTx } from "../attendance/hours-service";
 import { requireCapability } from "../organizations/capabilities";
 import {
   computeLeaveRequestPreview,
+  evaluateBranchCoverageForDate,
   formatHalfDayLabel,
   formatLeaveDays,
   sessionsOverlap,
   summarizeLeaveBalance,
   type CountedLeaveDate,
+  type CoverageWindowResult,
   type SkippedLeaveDate,
 } from "./calculator";
 
@@ -1599,17 +1601,7 @@ export async function listLeaveRequestsForActor(
       const counted = parseCountedDates(r.countedDates);
       const skipped = parseSkippedDates(r.skippedDates);
       let balanceAvailableHundredths: number | null = null;
-      let coverage: Array<{
-        date: string;
-        scheduledNames: string[];
-        availableWorkingNames: string[];
-        offNames: string[];
-        onLeaveNames: string[];
-        minimumRequired: number;
-        hasPublishedShifts: boolean;
-        isShortStaffed: boolean;
-        warningMessage: string | null;
-      }> = [];
+      let coverage: CoverageWindowResult[] = [];
 
       if (scope === "team") {
         const bal = await getEmployeeBalanceForTypeTx(
@@ -1650,64 +1642,69 @@ export async function listLeaveRequestsForActor(
 
           coverage = counted.map((c) => {
             const seenEmp = new Set<string>();
-            const scheduledNames: string[] = [];
-            const offNames: string[] = [];
-            let minimumRequired = 0;
-            let hasPublishedShifts = false;
-            const onLeaveEmpIds = new Set<string>();
-            const onLeaveNames: string[] = [];
-            for (const bl of branchLeaves) {
-              const blCounted = parseCountedDates(bl.countedDates);
-              if (blCounted.some((bc) => bc.date === c.date)) {
-                if (!onLeaveEmpIds.has(bl.employeeId)) {
-                  onLeaveEmpIds.add(bl.employeeId);
-                  onLeaveNames.push(bl.employee.fullName);
-                }
-              }
-            }
-            const availableWorkingNames: string[] = [];
+            let requesterShift: {
+              startAtUtc: Date | null;
+              endAtUtc: Date | null;
+              startTimeLocal: string | null;
+              endTimeLocal: string | null;
+              timezone: string;
+              minimumHeadcount: number;
+            } | null = null;
+            const branchShifts: Array<{
+              employeeId: string;
+              employeeName: string;
+              kind: "SHIFT" | "WEEKLY_OFF" | "HOLIDAY";
+              startAtUtc: Date | null;
+              endAtUtc: Date | null;
+              minimumHeadcount: number;
+            }> = [];
 
             for (const rev of branchRevs) {
               if (toIsoDate(rev.workDate) !== c.date) continue;
               if (seenEmp.has(rev.employeeId)) continue;
               seenEmp.add(rev.employeeId);
-              if (rev.kind === "SHIFT") {
-                hasPublishedShifts = true;
-                minimumRequired = Math.max(
-                  minimumRequired,
-                  rev.shiftTemplate?.minimumHeadcount ?? 1,
-                );
+              const minHc = rev.shiftTemplate?.minimumHeadcount ?? 1;
+
+              if (rev.employeeId === r.employeeId && rev.kind === "SHIFT") {
+                requesterShift = {
+                  startAtUtc: rev.startAtUtc,
+                  endAtUtc: rev.endAtUtc,
+                  startTimeLocal: rev.startTimeLocal,
+                  endTimeLocal: rev.endTimeLocal,
+                  timezone: rev.timezone,
+                  minimumHeadcount: minHc,
+                };
               }
-              if (rev.employeeId === r.employeeId) continue;
-              if (rev.kind === "WEEKLY_OFF" || rev.kind === "HOLIDAY") {
-                offNames.push(rev.employee.fullName);
-              } else {
-                scheduledNames.push(rev.employee.fullName);
-                if (!onLeaveEmpIds.has(rev.employeeId)) {
-                  availableWorkingNames.push(rev.employee.fullName);
-                }
-              }
+
+              branchShifts.push({
+                employeeId: rev.employeeId,
+                employeeName: rev.employee.fullName,
+                kind: rev.kind,
+                startAtUtc: rev.startAtUtc,
+                endAtUtc: rev.endAtUtc,
+                minimumHeadcount: minHc,
+              });
             }
 
-            const isShortStaffed =
-              hasPublishedShifts && availableWorkingNames.length < minimumRequired;
-            const warningMessage = isShortStaffed
-              ? availableWorkingNames.length === 0
-                ? `Short-staffed: no other staff scheduled if approved (minimum ${minimumRequired} needed).`
-                : `Short-staffed: only ${availableWorkingNames.length} working if approved (minimum ${minimumRequired} needed).`
-              : null;
+            const approvedLeavesForDate = branchLeaves.flatMap((bl) => {
+              const blCounted = parseCountedDates(bl.countedDates).filter(
+                (bc) => bc.date === c.date,
+              );
+              return blCounted.map((bc) => ({
+                employeeId: bl.employeeId,
+                employeeName: bl.employee.fullName,
+                halfDaySession: bc.halfDaySession,
+              }));
+            });
 
-            return {
+            return evaluateBranchCoverageForDate({
               date: c.date,
-              scheduledNames,
-              availableWorkingNames,
-              offNames,
-              onLeaveNames,
-              minimumRequired,
-              hasPublishedShifts,
-              isShortStaffed,
-              warningMessage,
-            };
+              requestedEmployeeId: r.employeeId,
+              requestedHalfDaySession: c.halfDaySession,
+              requesterShift,
+              branchShifts,
+              approvedLeavesForDate,
+            });
           });
         }
       }

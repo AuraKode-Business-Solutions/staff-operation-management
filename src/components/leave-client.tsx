@@ -92,6 +92,7 @@ export interface LeaveRequestRow {
   balanceAvailableHundredths: number | null;
   coverage: Array<{
     date: string;
+    requestedWindowLabel?: string;
     scheduledNames: string[];
     availableWorkingNames?: string[];
     offNames: string[];
@@ -1068,9 +1069,15 @@ export function LeaveClient(props: {
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="font-semibold text-slate-900 tabular-nums">
                                 {c.date}
+                                {c.requestedWindowLabel ? (
+                                  <span className="ml-1.5 font-normal text-slate-600">
+                                    · {c.requestedWindowLabel}
+                                  </span>
+                                ) : null}
                               </span>
                               {c.hasPublishedShifts && (
                                 <span
+                                  data-testid={`coverage-pill-${c.date}`}
                                   className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
                                     c.isShortStaffed
                                       ? "border-warn-dot/30 bg-warn-bg text-warn-text"
