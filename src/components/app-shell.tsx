@@ -2,10 +2,33 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 import type { OrganizationRole } from "@prisma/client";
+import {
+  IconCalendar,
+  IconCalendarCheck,
+  IconClock,
+  IconHelp,
+  IconHistory,
+  IconHome,
+  IconInbox,
+  IconLayers,
+  IconLogOut,
+  IconMail,
+  IconMapPin,
+  IconMenu,
+  IconPlus,
+  IconPortal,
+  IconSettings,
+  IconSliders,
+  IconSun,
+  IconTablet,
+  IconUpload,
+  IconUsers,
+  IconX,
+} from "@/components/icons";
 
 export interface ShellMembership {
   organizationId: string;
@@ -45,6 +68,13 @@ function getInitials(name: string): string {
   return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
 }
 
+interface NavItem {
+  href: string;
+  label: string;
+  show: boolean;
+  Icon: ComponentType<{ size?: number; className?: string }>;
+}
+
 export function AppShell({
   user,
   activeMembership,
@@ -71,47 +101,104 @@ export function AppShell({
     activeMembership.role === "HR_PAYROLL" ||
     activeMembership.role === "MANAGER";
 
-  const groups = [
+  const groups: Array<{ heading: string; items: NavItem[] }> = [
     {
-      heading: "Start here",
+      heading: "Workspace",
       items: [
-        { href: "/home", label: "Home", show: true },
-        { href: "/portal", label: "Portal", show: true },
-        { href: "/help", label: "How to use", show: true },
+        { href: "/home", label: "Home", show: true, Icon: IconHome },
+        { href: "/portal", label: "Portal", show: true, Icon: IconPortal },
+        { href: "/help", label: "How to use", show: true, Icon: IconHelp },
       ],
     },
     {
-      heading: "Daily operations",
-      items: [
-        { href: "/attendance", label: "Attendance", show: true },
-        { href: "/attendance/review", label: "Reviews", show: canReviewAttendance },
-        { href: "/rosters", label: "Rosters", show: canManageRosters },
-        { href: "/schedule", label: "My Schedule", show: true },
-        { href: "/leave", label: "Leave", show: true },
-        { href: "/kiosk/admin", label: "Kiosk", show: canReviewAttendance },
-      ].filter((i) => i.show),
+      heading: "Operations",
+      items: (
+        [
+          { href: "/attendance", label: "Attendance", show: true, Icon: IconClock },
+          {
+            href: "/attendance/review",
+            label: "Reviews",
+            show: canReviewAttendance,
+            Icon: IconInbox,
+          },
+          {
+            href: "/rosters",
+            label: "Rosters",
+            show: canManageRosters,
+            Icon: IconCalendar,
+          },
+          {
+            href: "/schedule",
+            label: "My Schedule",
+            show: true,
+            Icon: IconCalendarCheck,
+          },
+          { href: "/leave", label: "Leave", show: true, Icon: IconSun },
+          {
+            href: "/kiosk/admin",
+            label: "Kiosk",
+            show: canReviewAttendance,
+            Icon: IconTablet,
+          },
+        ] as NavItem[]
+      ).filter((i) => i.show),
     },
     {
       heading: "People",
-      items: [
-        { href: "/employees", label: "Staff", show: true },
-        { href: "/invites", label: "Invites", show: canManageOrg },
-        { href: "/employees/import", label: "Import CSV", show: canImport },
-      ].filter((i) => i.show),
+      items: (
+        [
+          { href: "/employees", label: "Staff", show: true, Icon: IconUsers },
+          {
+            href: "/invites",
+            label: "Invites",
+            show: canManageOrg,
+            Icon: IconMail,
+          },
+          {
+            href: "/employees/import",
+            label: "Import CSV",
+            show: canImport,
+            Icon: IconUpload,
+          },
+        ] as NavItem[]
+      ).filter((i) => i.show),
     },
     {
-      heading: "Setup & settings",
-      items: [
-        {
-          href: "/workplaces",
-          label: "Locations",
-          show: canManageOrg || activeMembership.role === "MANAGER",
-        },
-        { href: "/policies", label: "Attendance Rules", show: true },
-        { href: "/templates", label: "Business Presets", show: canManageOrg },
-        { href: "/settings", label: "Settings", show: canManageOrg },
-        { href: "/audit", label: "History", show: canViewAudit },
-      ].filter((i) => i.show),
+      heading: "Configuration",
+      items: (
+        [
+          {
+            href: "/workplaces",
+            label: "Locations",
+            show: canManageOrg || activeMembership.role === "MANAGER",
+            Icon: IconMapPin,
+          },
+          {
+            href: "/policies",
+            label: "Attendance Rules",
+            show: true,
+            Icon: IconSliders,
+          },
+          {
+            href: "/templates",
+            label: "Business Presets",
+            show: canManageOrg,
+            Icon: IconLayers,
+          },
+          {
+            href: "/settings",
+            label: "Settings",
+            show: canManageOrg,
+            Icon: IconSettings,
+          },
+          {
+            href: "/audit",
+            label: "History",
+            show: canViewAudit,
+            Icon: IconHistory,
+          },
+        ] as NavItem[]
+      ).filter((i) => i.show),
     },
   ].filter((g) => g.items.length > 0);
 
@@ -131,12 +218,10 @@ export function AppShell({
         const body = (await res.json().catch(() => ({}))) as {
           error?: { message?: string };
         };
-        setSwitchError(
-          body.error?.message ?? "Could not switch business. Please try again.",
-        );
+        setSwitchError(body.error?.message ?? "Failed to switch organization.");
         return;
       }
-      window.location.assign("/employees");
+      router.refresh();
     } finally {
       setSwitching(false);
     }
@@ -149,37 +234,54 @@ export function AppShell({
   }
 
   function isActivePath(href: string): boolean {
+    if (href === "/employees") {
+      return pathname === "/employees" || (pathname.startsWith("/employees/") && !pathname.startsWith("/employees/import"));
+    }
     if (href === "/attendance") {
       return pathname === "/attendance";
     }
-    return pathname === href || (href !== "/employees" && pathname.startsWith(href));
+    return pathname === href || pathname.startsWith(`${href}/`);
   }
 
   const initials = getInitials(user.displayName);
+  const todayLabel = new Date().toLocaleDateString("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
+  const bottomTabs = [
+    { href: "/attendance", label: "Today", Icon: IconClock },
+    { href: "/schedule", label: "Schedule", Icon: IconCalendarCheck },
+    { href: "/leave", label: "Leave", Icon: IconSun },
+    { href: "/portal", label: "Me", Icon: IconPortal },
+  ];
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[var(--canvas-bg)] text-[var(--on-surface)]">
-      {/* Persistent Desktop Navy Sidebar (#0A1A2D) */}
-      <aside className="hidden lg:flex lg:w-[248px] lg:shrink-0 lg:flex-col bg-sidebar-navy text-sidebar-on-navy border-r border-sidebar-navy-hover sticky top-0 h-screen">
-        <div className="px-4 py-4 border-b border-sidebar-navy-hover flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-brand-primary flex items-center justify-center text-white font-bold text-sm shrink-0">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[var(--canvas-bg)] text-[var(--text-primary)]">
+      {/* Desktop Warm Stone Rail */}
+      <aside className="hidden lg:flex lg:w-[236px] lg:shrink-0 lg:flex-col bg-[var(--rail-bg)] border-r border-[var(--rail-border)] sticky top-0 h-screen">
+        {/* Brand mark */}
+        <div className="px-4 py-4 border-b border-[var(--rail-border)] flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-[var(--radius-control)] bg-[var(--accent)] flex items-center justify-center text-white font-bold text-[11px] tracking-tight shrink-0">
             SO
           </div>
-          <Link href="/home" className="min-w-0">
-            <div className="text-sm font-semibold text-sidebar-on-navy leading-tight truncate">
+          <div className="min-w-0 leading-tight">
+            <p className="text-[13px] font-semibold text-[var(--text-primary)] tracking-[-0.01em] truncate">
               Staff Operations
-            </div>
-            <div className="text-[11px] font-medium text-sidebar-muted truncate">
+            </p>
+            <p className="text-[11px] text-[var(--text-muted)] truncate">
               {activeMembership.organizationName}
-            </div>
-          </Link>
+            </p>
+          </div>
         </div>
 
         {/* Active organization switcher */}
-        <div className="px-3 py-3.5 border-b border-sidebar-navy-hover space-y-2">
+        <div className="px-3.5 py-3 border-b border-[var(--rail-border)] space-y-2">
           <label
             htmlFor="org-switcher"
-            className="block text-[11px] font-semibold uppercase tracking-wide text-sidebar-muted px-1"
+            className="block text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--text-muted)]"
           >
             Active organization
           </label>
@@ -189,7 +291,7 @@ export function AppShell({
             disabled={switching}
             value={activeMembership.organizationId}
             onChange={(e) => void handleOrgSwitch(e.target.value)}
-            className="w-full min-h-[38px] rounded-lg bg-sidebar-navy-hover border border-sidebar-muted/30 text-sidebar-on-navy text-xs font-medium px-2.5 focus:outline-none focus:ring-2 focus:ring-teal-accent"
+            className="w-full min-h-[34px] rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-xs font-medium text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-60"
           >
             {memberships.map((m) => (
               <option key={m.organizationId} value={m.organizationId}>
@@ -199,37 +301,53 @@ export function AppShell({
           </select>
           <Link
             href="/onboarding"
-            className="block rounded-lg border border-sidebar-muted/25 px-2.5 py-1.5 text-center text-xs font-medium text-sidebar-muted hover:bg-sidebar-navy-hover hover:text-sidebar-on-navy transition-colors"
+            className="flex items-center justify-center gap-1 rounded-[var(--radius-control)] border border-[var(--rail-border)] bg-transparent px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--rail-hover)] hover:text-[var(--text-primary)] transition-colors"
           >
-            + New business
+            <IconPlus size={12} />
+            New business
           </Link>
         </div>
 
+        {/* Nav groups */}
         <nav
           aria-label="Primary navigation"
-          className="flex-1 px-2 py-2.5 flex flex-col gap-3 overflow-y-auto"
+          className="flex-1 px-2.5 py-3 flex flex-col gap-3.5 overflow-y-auto editorial-scroll"
         >
           {groups.map((group) => (
             <div key={group.heading}>
-              <div className="px-2.5 mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-sidebar-muted/80">
+              <div className="px-2 mb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
                 {group.heading}
               </div>
               <ul className="flex flex-col gap-0.5">
-                {group.items.map((item) => {
-                  const active = isActivePath(item.href);
+                {group.items.map(({ href, label, Icon }) => {
+                  const active = isActivePath(href);
                   return (
-                    <li key={item.href}>
+                    <li key={href}>
                       <Link
-                        href={item.href}
+                        href={href}
                         aria-current={active ? "page" : undefined}
                         className={cn(
-                          "flex items-center px-2.5 py-1 rounded-lg text-[13px] font-medium transition-colors border-l-2",
+                          "relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-[var(--radius-control)] text-[13px] transition-colors",
                           active
-                            ? "bg-sidebar-navy-hover text-sidebar-on-navy border-teal-accent"
-                            : "border-transparent text-sidebar-muted hover:bg-sidebar-navy-hover hover:text-sidebar-on-navy",
+                            ? "bg-[var(--surface)] font-semibold text-[var(--color-teal-ink)] border border-[var(--border)] shadow-[0_1px_1px_rgba(24,35,33,0.03)]"
+                            : "font-medium text-[var(--text-secondary)] border border-transparent hover:bg-[var(--rail-hover)] hover:text-[var(--text-primary)]",
                         )}
                       >
-                        {item.label}
+                        {active && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r bg-[var(--accent)]"
+                          />
+                        )}
+                        <Icon
+                          size={15}
+                          className={
+                            active
+                              ? "text-[var(--accent)] shrink-0"
+                              : "text-[var(--text-muted)] shrink-0"
+                          }
+                        />
+                        <span className="truncate">{label}</span>
                       </Link>
                     </li>
                   );
@@ -239,16 +357,17 @@ export function AppShell({
           ))}
         </nav>
 
-        <div className="p-3 border-t border-sidebar-navy-hover space-y-2.5">
+        {/* Signed-in footer */}
+        <div className="p-3 border-t border-[var(--rail-border)] space-y-2">
           <div className="flex items-center gap-2.5 px-1">
-            <div className="w-8 h-8 rounded-full bg-brand-primary text-white flex items-center justify-center text-xs font-semibold shrink-0">
+            <div className="w-7 h-7 rounded-full bg-[var(--accent-soft)] border border-[var(--color-teal-border)] text-[var(--color-teal-ink)] flex items-center justify-center text-[11px] font-semibold shrink-0">
               {initials}
             </div>
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-sidebar-on-navy truncate">
+            <div className="min-w-0 leading-tight">
+              <p className="text-xs font-semibold text-[var(--text-primary)] truncate">
                 {user.displayName}
               </p>
-              <p className="text-[11px] text-sidebar-muted truncate">
+              <p className="text-[11px] text-[var(--text-muted)] truncate">
                 {ROLE_LABELS[activeMembership.role]}
                 {activeMembership.workplaceName
                   ? ` · ${activeMembership.workplaceName}`
@@ -259,77 +378,69 @@ export function AppShell({
           <button
             type="button"
             onClick={() => void handleSignOut()}
-            className="w-full min-h-[36px] rounded-lg border border-sidebar-muted/30 px-3 py-1.5 text-xs font-medium text-sidebar-on-navy hover:bg-sidebar-navy-hover transition-colors"
+            className="flex w-full min-h-[34px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)] transition-colors"
           >
+            <IconLogOut size={13} />
             Sign out
           </button>
         </div>
       </aside>
 
-      {/* Main Column — fluid wide workspace up to 1680px so 1440/1920px screens never look like a narrow phone */}
+      {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-20 bg-sidebar-navy text-sidebar-on-navy lg:bg-white/95 lg:text-slate-900 border-b border-sidebar-navy-hover lg:border-outline-soft backdrop-blur">
-          <div className="flex w-full items-center justify-between gap-3 px-4 py-3 lg:px-8">
+        {/* Top bar — warm editorial hairline */}
+        <header className="sticky top-0 z-20 bg-[var(--surface)]/95 border-b border-[var(--border)] backdrop-blur-sm">
+          <div className="flex w-full items-center justify-between gap-3 px-4 py-2.5 lg:px-8">
             <div className="flex min-w-0 items-center gap-2.5">
               <button
                 type="button"
                 aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
                 aria-expanded={mobileMenuOpen}
                 onClick={() => setMobileMenuOpen((v) => !v)}
-                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg border border-sidebar-muted/30 px-2.5 text-xs font-semibold text-sidebar-on-navy hover:bg-sidebar-navy-hover lg:hidden"
+                className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] lg:hidden"
               >
-                {mobileMenuOpen ? "Close" : "Menu"}
+                {mobileMenuOpen ? <IconX size={18} /> : <IconMenu size={18} />}
               </button>
-              <div className="hidden sm:flex lg:hidden w-8 h-8 rounded-lg bg-brand-primary items-center justify-center text-white font-bold text-xs shrink-0">
+              <div className="hidden sm:flex lg:hidden w-7 h-7 rounded-[var(--radius-control)] bg-[var(--accent)] items-center justify-center text-white font-bold text-[11px] shrink-0">
                 SO
               </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold truncate lg:text-slate-900">
+              <div className="min-w-0 leading-tight">
+                <p className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
                   {activeMembership.workplaceName ?? activeMembership.organizationName}
                 </p>
-                <p className="text-[11px] text-sidebar-muted lg:text-slate-500 truncate">
-                  {activeMembership.organizationName} · {ROLE_LABELS[activeMembership.role]}
+                <p className="text-[11px] text-[var(--text-muted)] truncate tnum">
+                  {activeMembership.organizationName} · {ROLE_LABELS[activeMembership.role]} · {todayLabel}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5 shrink-0">
               <Link
                 href="/help"
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-sidebar-muted/30 lg:border-outline-soft px-2.5 py-1.5 text-xs font-semibold text-sidebar-on-navy lg:text-slate-700 hover:bg-sidebar-navy-hover lg:hover:bg-surface-container"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-low)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
               >
+                <IconHelp size={14} />
                 How to use
               </Link>
-              <div className="text-right leading-tight hidden sm:block">
-                <p className="text-xs font-semibold lg:text-slate-900">
-                  {user.displayName}
-                </p>
-                <p className="text-[11px] text-sidebar-muted lg:text-slate-500 tabular-nums">
-                  {new Date().toLocaleDateString("en-IN", {
-                    weekday: "short",
-                    day: "numeric",
-                    month: "short",
-                  })}
-                </p>
-              </div>
               <button
                 type="button"
                 onClick={() => void handleSignOut()}
-                className="whitespace-nowrap rounded-lg border border-sidebar-muted/30 px-2.5 py-1.5 text-xs font-medium text-sidebar-on-navy hover:bg-sidebar-navy-hover lg:hidden"
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] lg:hidden"
               >
+                <IconLogOut size={13} />
                 Sign out
               </button>
             </div>
           </div>
 
           {memberships.length > 1 && (
-            <div className="border-t border-sidebar-navy-hover px-4 py-2 lg:hidden">
+            <div className="border-t border-[var(--border)] bg-[var(--rail-bg)] px-4 py-2 lg:hidden">
               <select
                 aria-label="Switch business"
                 disabled={switching}
                 value={activeMembership.organizationId}
                 onChange={(e) => void handleOrgSwitch(e.target.value)}
-                className="w-full min-h-[38px] rounded-lg border border-sidebar-muted/30 bg-sidebar-navy-hover px-2.5 text-xs font-medium text-sidebar-on-navy"
+                className="w-full min-h-[36px] rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--text-primary)]"
               >
                 {memberships.map((m) => (
                   <option key={m.organizationId} value={m.organizationId}>
@@ -343,123 +454,99 @@ export function AppShell({
           {mobileMenuOpen && (
             <nav
               aria-label="Mobile navigation"
-              className="border-t border-sidebar-navy-hover bg-sidebar-navy px-4 py-3 lg:hidden"
+              className="border-t border-[var(--rail-border)] bg-[var(--rail-bg)] px-4 py-3 lg:hidden"
             >
-              <div className="mb-3 border-b border-sidebar-navy-hover pb-2 text-xs text-sidebar-muted">
-                <p className="font-semibold text-sidebar-on-navy">{user.displayName}</p>
-                <p>
-                  {ROLE_LABELS[activeMembership.role]}
-                  {activeMembership.workplaceName
-                    ? ` · ${activeMembership.workplaceName}`
-                    : ""}
-                </p>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {flatNavItems.map((item) => {
-                  const active = isActivePath(item.href);
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={cn(
-                        "rounded-lg px-3 py-2.5 text-sm font-medium",
-                        active
-                          ? "bg-sidebar-navy-hover text-teal-accent"
-                          : "text-sidebar-on-navy hover:bg-sidebar-navy-hover",
-                      )}
-                    >
-                      {item.label}
-                    </Link>
-                  );
-                })}
+              <div className="mb-3 flex items-center justify-between border-b border-[var(--rail-border)] pb-2 text-xs">
+                <div>
+                  <p className="font-semibold text-[var(--text-primary)]">{user.displayName}</p>
+                  <p className="text-[var(--text-muted)]">
+                    {ROLE_LABELS[activeMembership.role]}
+                    {activeMembership.workplaceName
+                      ? ` · ${activeMembership.workplaceName}`
+                      : ""}
+                  </p>
+                </div>
                 <Link
                   href="/onboarding"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="rounded-lg border border-sidebar-muted/30 px-3 py-2.5 text-sm font-medium text-sidebar-muted"
+                  className="rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)]"
                 >
                   + New business
                 </Link>
               </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {flatNavItems.map(({ href, label, Icon }) => {
+                  const active = isActivePath(href);
+                  return (
+                    <Link
+                      key={href}
+                      href={href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={cn(
+                        "flex min-h-[42px] items-center gap-2 rounded-[var(--radius-control)] border px-3 text-xs font-medium",
+                        active
+                          ? "border-[var(--border)] bg-[var(--surface)] font-semibold text-[var(--color-teal-ink)]"
+                          : "border-transparent text-[var(--text-secondary)] hover:bg-[var(--rail-hover)]",
+                      )}
+                    >
+                      <Icon
+                        size={14}
+                        className={active ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}
+                      />
+                      <span className="truncate">{label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
             </nav>
-          )}
-
-          {switchError && (
-            <div
-              role="alert"
-              className="w-full px-4 pb-3 text-xs text-red-300 lg:text-red-700 lg:px-8"
-            >
-              {switchError}
-            </div>
           )}
         </header>
 
-        <main className="flex-1 w-full max-w-[1680px] mx-auto px-4 py-5 pb-24 md:px-6 lg:px-8 lg:py-7 lg:pb-10">
+        {switchError && (
+          <div className="mx-auto w-full max-w-[1680px] px-4 pt-3 lg:px-8">
+            <div className="rounded-[var(--radius-control)] border border-[var(--color-err-border)] bg-[var(--err-bg)] px-3 py-2 text-xs text-[var(--err-text)]">
+              {switchError}
+            </div>
+          </div>
+        )}
+
+        <main className="mx-auto w-full max-w-[1680px] flex-1 px-4 py-6 pb-24 lg:px-8 lg:py-7 lg:pb-10 min-w-0">
           {children}
         </main>
       </div>
 
       {/* Mobile Bottom Navigation */}
       <nav
-        aria-label="Quick mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-20 grid grid-cols-4 border-t border-outline-soft bg-white px-2 py-1 lg:hidden"
+        aria-label="Quick navigation"
+        className="fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-sm lg:hidden"
       >
-        {[
-          { href: "/attendance", label: "Today", icon: "clock" },
-          { href: "/schedule", label: "Schedule", icon: "calendar" },
-          { href: "/leave", label: "Leave", icon: "leave" },
-          { href: "/portal", label: "Me", icon: "user" },
-        ].map((tab) => {
-          const active = isActivePath(tab.href);
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex min-h-[48px] flex-col items-center justify-center rounded-lg text-[11px] font-semibold transition-colors",
-                active ? "text-brand-primary" : "text-slate-500",
-              )}
-            >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-5 w-5 mb-0.5"
+        <div className="grid grid-cols-4 gap-0.5 px-1.5 py-1">
+          {bottomTabs.map(({ href, label, Icon }) => {
+            const active =
+              href === "/attendance"
+                ? pathname === "/attendance"
+                : pathname === href || pathname.startsWith(`${href}/`);
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[var(--radius-control)] text-[11px] font-semibold transition-colors",
+                  active
+                    ? "bg-[var(--accent-soft)] text-[var(--color-teal-ink)]"
+                    : "text-[var(--text-muted)] hover:bg-[var(--surface-subtle)]",
+                )}
               >
-                {tab.icon === "clock" && (
-                  <>
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="M12 7v5l3 2" />
-                  </>
-                )}
-                {tab.icon === "calendar" && (
-                  <>
-                    <rect x="3" y="4" width="18" height="18" rx="2" />
-                    <path d="M16 2v4M8 2v4M3 10h18" />
-                  </>
-                )}
-                {tab.icon === "leave" && (
-                  <>
-                    <path d="M9 11l3 3L22 4" />
-                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-                  </>
-                )}
-                {tab.icon === "user" && (
-                  <>
-                    <circle cx="12" cy="8" r="4" />
-                    <path d="M4 20c1.5-4 14.5-4 16 0" />
-                  </>
-                )}
-              </svg>
-              <span>{tab.label}</span>
-            </Link>
-          );
-        })}
+                <Icon
+                  size={17}
+                  className={active ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}
+                />
+                <span>{label}</span>
+              </Link>
+            );
+          })}
+        </div>
       </nav>
     </div>
   );

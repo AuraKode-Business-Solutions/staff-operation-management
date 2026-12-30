@@ -135,33 +135,33 @@ const STATUS_BADGE: Record<
 > = {
   PENDING: {
     label: "Awaiting approval",
-    className: "bg-warn-bg text-warn-text border-warn-dot/25",
-    dot: "bg-warn-dot",
+    className: "bg-[var(--warn-bg)] text-[var(--warn-text)] border-[var(--color-warn-border)]",
+    dot: "bg-[var(--color-warn-dot)]",
   },
   APPROVED: {
     label: "Approved",
-    className: "bg-ok-bg text-ok-text border-ok-dot/25",
-    dot: "bg-ok-dot",
+    className: "bg-[var(--ok-bg)] text-[var(--ok-text)] border-[var(--color-ok-border)]",
+    dot: "bg-[var(--color-ok-dot)]",
   },
   REJECTED: {
     label: "Declined",
-    className: "bg-err-bg text-err-text border-err-dot/25",
-    dot: "bg-err-dot",
+    className: "bg-[var(--err-bg)] text-[var(--err-text)] border-[var(--color-err-border)]",
+    dot: "bg-[var(--color-err-dot)]",
   },
   WITHDRAWN: {
     label: "Withdrawn",
-    className: "bg-surface-container text-slate-700 border-outline-soft",
-    dot: "bg-slate-400",
+    className: "bg-[var(--surface-subtle)] text-[var(--text-secondary)] border-[var(--border)]",
+    dot: "bg-[var(--text-muted)]",
   },
   CANCEL_REQUESTED: {
     label: "Cancellation pending",
-    className: "bg-warn-bg text-warn-text border-warn-dot/25",
-    dot: "bg-warn-dot",
+    className: "bg-[var(--warn-bg)] text-[var(--warn-text)] border-[var(--color-warn-border)]",
+    dot: "bg-[var(--color-warn-dot)]",
   },
   CANCELLED: {
     label: "Cancelled",
-    className: "bg-surface-container text-slate-700 border-outline-soft",
-    dot: "bg-slate-400",
+    className: "bg-[var(--surface-subtle)] text-[var(--text-secondary)] border-[var(--border)]",
+    dot: "bg-[var(--text-muted)]",
   },
 };
 
@@ -1044,10 +1044,10 @@ export function LeaveClient(props: {
                       data-testid={`leave-queue-item-${r.id}`}
                       onClick={() => setSelectedApprovalId(r.id)}
                       aria-pressed={isSelected}
-                      className={`w-full rounded-xl border p-4 text-left transition-colors ${
+                      className={`w-full rounded-[var(--radius-panel)] border p-4 text-left transition-colors ${
                         isSelected
-                          ? "border-brand-primary bg-teal-50/50 shadow-sm ring-1 ring-brand-primary/30"
-                          : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
+                          ? "border-[var(--accent)] bg-[var(--surface)] border-l-[3px] border-l-[var(--accent)]"
+                          : "border-[var(--border)] bg-[var(--surface-low)] hover:border-[var(--border-strong)] hover:bg-[var(--surface)]"
                       }`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1093,7 +1093,7 @@ export function LeaveClient(props: {
                   <article
                     key={r.id}
                     data-testid={`leave-review-card-${r.id}`}
-                    className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:sticky lg:top-20 lg:col-span-7"
+                    className="rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] p-5 lg:sticky lg:top-20 lg:col-span-7"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-4">
                       <div>

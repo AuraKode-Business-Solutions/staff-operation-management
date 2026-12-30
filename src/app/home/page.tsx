@@ -1,6 +1,23 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
+import {
+  ActionLink,
+  EditorialPanel,
+  PanelHeader,
+  StatusTag,
+} from "@/components/editorial-ui";
+import {
+  IconArrowRight,
+  IconCalendar,
+  IconCheck,
+  IconClock,
+  IconMapPin,
+  IconSliders,
+  IconSun,
+  IconTablet,
+  IconUsers,
+} from "@/components/icons";
 import { WideWorkspace, WorkspaceHeader } from "@/components/workspace-layout";
 import { getCapabilityMap } from "@/modules/organizations/capabilities";
 import { getSessionContext } from "@/server/auth-context";
@@ -8,6 +25,26 @@ import { getPrisma } from "@/server/db";
 import { withTenantContext } from "@/server/tenant";
 
 export const dynamic = "force-dynamic";
+
+const REVIEW_TYPE_LABELS: Record<string, string> = {
+  MISSED_CLOCK_IN: "Missed clock-in",
+  MISSED_CLOCK_OUT: "Missed clock-out",
+  LOCATION_REVIEW: "Location check",
+  UNSCHEDULED_PUNCH: "Unscheduled punch",
+  BREAK_CORRECTION: "Break fix",
+  OVERTIME_APPROVAL: "Overtime approval",
+};
+
+interface DecisionItem {
+  id: string;
+  kind: "attendance" | "leave";
+  title: string;
+  meta: string;
+  detail: string;
+  href: string;
+  cta: string;
+  urgent: boolean;
+}
 
 export default async function RoleHomePage() {
   const ctx = await getSessionContext();
@@ -20,54 +57,122 @@ export default async function RoleHomePage() {
   const isManager = role === "MANAGER";
   const isEmployeeOnly = role === "EMPLOYEE" || role === "FIELD_REP";
 
-  const [capMap, stats] = await Promise.all([
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayDate = new Date(`${todayIso}T00:00:00.000Z`);
+  const readableDate = new Date(`${todayIso}T00:00:00.000Z`).toLocaleDateString(
+    "en-IN",
+    {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    },
+  );
+
+  const [capMap, data] = await Promise.all([
     getCapabilityMap(prisma, organizationId),
     withTenantContext(prisma, organizationId, async (tx) => {
       const wpFilter = isManager && workplaceId ? { workplaceId } : {};
       const empWpFilter =
         isManager && workplaceId ? { primaryWorkplaceId: workplaceId } : {};
-      const todayIso = new Date().toISOString().slice(0, 10);
-      const todayDate = new Date(`${todayIso}T00:00:00.000Z`);
 
       const [
-        branchCount,
+        workplaces,
         staffCount,
-        workingNowCount,
-        pendingAttendanceReviews,
-        pendingLeaveReviews,
+        openSessionsToday,
+        scheduledToday,
+        approvedLeaveToday,
+        pendingAttendance,
+        pendingLeaves,
         pendingInvites,
         publishedRosterCount,
         policyCount,
         kioskCount,
         openEmployeeSession,
-        employeeRecord,
       ] = await Promise.all([
-        tx.workplace.count({
+        tx.workplace.findMany({
           where: {
             organizationId,
             isActive: true,
             ...(isManager && workplaceId ? { id: workplaceId } : {}),
           },
+          orderBy: { name: "asc" },
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            timezone: true,
+            geofenceRadiusMeters: true,
+          },
         }),
         tx.employee.count({
           where: { organizationId, status: "ACTIVE", ...empWpFilter },
         }),
-        tx.attendanceSession.count({
+        tx.attendanceSession.findMany({
           where: {
             organizationId,
             status: "OPEN",
             workDate: todayDate,
             ...wpFilter,
           },
+          select: { workplaceId: true },
         }),
-        tx.attendanceReviewRequest.count({
+        tx.shiftAssignment.findMany({
+          where: {
+            organizationId,
+            workDate: todayDate,
+            kind: "SHIFT",
+            roster: { status: "PUBLISHED" },
+            ...wpFilter,
+          },
+          select: {
+            employeeId: true,
+            workplaceId: true,
+          },
+        }),
+        tx.leaveRequest.findMany({
+          where: {
+            organizationId,
+            status: "APPROVED",
+            startDate: { lte: todayDate },
+            endDate: { gte: todayDate },
+            ...wpFilter,
+          },
+          select: { workplaceId: true, employeeId: true },
+        }),
+        tx.attendanceReviewRequest.findMany({
           where: { organizationId, status: "PENDING", ...wpFilter },
+          orderBy: { createdAt: "asc" },
+          take: 6,
+          select: {
+            id: true,
+            requestType: true,
+            workDate: true,
+            workplaceId: true,
+            employeeNote: true,
+            employee: { select: { fullName: true } },
+            workplace: { select: { name: true } },
+          },
         }),
-        tx.leaveRequest.count({
+        tx.leaveRequest.findMany({
           where: {
             organizationId,
             status: { in: ["PENDING", "CANCEL_REQUESTED"] },
             ...wpFilter,
+          },
+          orderBy: { createdAt: "asc" },
+          take: 6,
+          select: {
+            id: true,
+            status: true,
+            startDate: true,
+            endDate: true,
+            workplaceId: true,
+            reason: true,
+            employee: { select: { fullName: true } },
+            workplace: { select: { name: true } },
+            leaveType: { select: { name: true } },
           },
         }),
         tx.organizationInvite.count({
@@ -88,26 +193,89 @@ export default async function RoleHomePage() {
             status: "OPEN",
             employee: { userId: ctx.userId },
           },
-          select: { id: true, workDate: true },
-        }),
-        tx.employee.findFirst({
-          where: { organizationId, userId: ctx.userId, status: "ACTIVE" },
-          select: { id: true, fullName: true },
+          select: {
+            id: true,
+            workDate: true,
+            clockInAt: true,
+            workplace: { select: { name: true } },
+          },
         }),
       ]);
 
+      // Build per-branch live summary rows
+      const branchRows = workplaces.map((wp) => {
+        const scheduledSet = new Set(
+          scheduledToday
+            .filter((a) => a.workplaceId === wp.id)
+            .map((a) => a.employeeId),
+        );
+        const workingCount = openSessionsToday.filter(
+          (s) => s.workplaceId === wp.id,
+        ).length;
+        const leaveSet = new Set(
+          approvedLeaveToday
+            .filter((l) => l.workplaceId === wp.id)
+            .map((l) => l.employeeId),
+        );
+        const attWait = pendingAttendance.filter(
+          (r) => r.workplaceId === wp.id,
+        ).length;
+        const leaveWait = pendingLeaves.filter(
+          (l) => l.workplaceId === wp.id,
+        ).length;
+
+        return {
+          ...wp,
+          scheduled: scheduledSet.size,
+          working: workingCount,
+          onLeave: leaveSet.size,
+          exceptions: attWait + leaveWait,
+          attWait,
+          leaveWait,
+        };
+      });
+
+      const decisions: DecisionItem[] = [
+        ...pendingAttendance.map((r) => ({
+          id: `att-${r.id}`,
+          kind: "attendance" as const,
+          title: `${r.employee.fullName} · ${REVIEW_TYPE_LABELS[r.requestType] ?? "Attendance review"}`,
+          meta: `${r.workplace.name} · ${r.workDate.toISOString().slice(0, 10)}`,
+          detail: r.employeeNote,
+          href: "/attendance/review",
+          cta: "Review",
+          urgent: true,
+        })),
+        ...pendingLeaves.map((l) => {
+          const s = l.startDate.toISOString().slice(0, 10);
+          const e = l.endDate.toISOString().slice(0, 10);
+          return {
+            id: `leave-${l.id}`,
+            kind: "leave" as const,
+            title: `${l.employee.fullName} · ${l.status === "CANCEL_REQUESTED" ? "Cancel leave" : l.leaveType.name}`,
+            meta: `${l.workplace.name} · ${s === e ? s : `${s} – ${e}`}`,
+            detail: l.reason,
+            href: "/leave",
+            cta: "Decide",
+            urgent: l.status === "CANCEL_REQUESTED",
+          };
+        }),
+      ];
+
       return {
-        branchCount,
+        branchRows,
+        decisions,
         staffCount,
-        workingNowCount,
-        pendingAttendanceReviews,
-        pendingLeaveReviews,
+        totalWorking: openSessionsToday.length,
+        totalScheduled: new Set(scheduledToday.map((s) => s.employeeId)).size,
+        totalOnLeave: new Set(approvedLeaveToday.map((l) => l.employeeId)).size,
+        pendingAttCount: pendingAttendance.length,
+        pendingLeaveCount: pendingLeaves.length,
         pendingInvites,
         publishedRosterCount,
         policyCount,
         kioskCount,
         openEmployeeSession,
-        employeeRecord,
       };
     }),
   ]);
@@ -117,8 +285,9 @@ export default async function RoleHomePage() {
     .map(([k]) => k);
 
   const firstName = ctx.displayName.split(" ")[0] ?? ctx.displayName;
-  const totalWaiting = stats.pendingAttendanceReviews + stats.pendingLeaveReviews;
+  const totalWaiting = data.pendingAttCount + data.pendingLeaveCount;
 
+  // Employee-focused warm editorial workspace
   if (isEmployeeOnly) {
     return (
       <AppShell
@@ -127,83 +296,89 @@ export default async function RoleHomePage() {
         memberships={ctx.memberships}
         enabledCapabilities={enabledCapabilities}
       >
-        <WideWorkspace>
+        <WideWorkspace className="max-w-4xl">
           <WorkspaceHeader
-            title={`Hi, ${firstName}`}
-            subtitle={`Your workspace at ${workplaceName ?? organizationName}. Pick what you'd like to do today.`}
+            eyebrow={`${workplaceName ?? organizationName} · ${readableDate}`}
+            title={`Workday for ${firstName}`}
+            subtitle="Clock in or out, check upcoming shifts, or request time off."
             helpHref="/help#employees"
-            helpLabel="How to use"
+            helpLabel="Guide"
             actions={
-              <Link
-                href="/attendance"
-                className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-brand-primary px-5 py-2.5 text-sm font-semibold text-white hover:opacity-95"
-              >
-                {stats.openEmployeeSession ? "Open shift & clock out" : "Clock in now"}
-              </Link>
+              <ActionLink href="/attendance" variant="primary">
+                <IconClock size={15} />
+                {data.openEmployeeSession
+                  ? "Open shift & clock out"
+                  : "Clock in now"}
+              </ActionLink>
             }
           />
 
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Link
-              href="/attendance"
-              className="rounded-xl border border-outline-soft bg-white p-5 shadow-sm hover:border-teal-accent transition-colors"
-            >
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                Today
-              </p>
-              <p className="mt-2 text-xl font-bold text-slate-900">
-                {stats.openEmployeeSession ? "Clocked in" : "Not clocked in"}
-              </p>
-              <p className="mt-1 text-xs text-slate-600">
-                Tap to clock in, take a break, or check hours worked after breaks.
-              </p>
-            </Link>
-
-            <Link
-              href="/schedule"
-              className="rounded-xl border border-outline-soft bg-white p-5 shadow-sm hover:border-teal-accent transition-colors"
-            >
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                My schedule
-              </p>
-              <p className="mt-2 text-xl font-bold text-slate-900">
-                Next shifts
-              </p>
-              <p className="mt-1 text-xs text-slate-600">
-                Check your published shifts, days off, holidays, and swap requests.
-              </p>
-            </Link>
-
-            <Link
-              href="/leave#request-leave"
-              className="rounded-xl border border-outline-soft bg-white p-5 shadow-sm hover:border-teal-accent transition-colors"
-            >
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                Leave & time off
-              </p>
-              <p className="mt-2 text-xl font-bold text-slate-900">
-                Request time off
-              </p>
-              <p className="mt-1 text-xs text-slate-600">
-                View your balance, request a full or half day, and track approvals.
-              </p>
-            </Link>
-
-            <Link
-              href="/portal"
-              className="rounded-xl border border-outline-soft bg-white p-5 shadow-sm hover:border-teal-accent transition-colors"
-            >
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                My portal
-              </p>
-              <p className="mt-2 text-xl font-bold text-slate-900">
-                All in one view
-              </p>
-              <p className="mt-1 text-xs text-slate-600">
-                See today, upcoming shifts, holidays, balances, and recent history together.
-              </p>
-            </Link>
-          </div>
+          <EditorialPanel className="overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-4 bg-[var(--surface-low)] px-5 py-4 border-b border-[var(--border)]">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[var(--text-muted)]">
+                  Current status
+                </p>
+                <p className="mt-0.5 text-lg font-semibold text-[var(--text-primary)]">
+                  {data.openEmployeeSession
+                    ? `Clocked in at ${data.openEmployeeSession.workplace.name}`
+                    : "Not clocked in yet"}
+                </p>
+              </div>
+              <StatusTag tone={data.openEmployeeSession ? "ok" : "info"} dot>
+                {data.openEmployeeSession ? "On shift" : "Ready"}
+              </StatusTag>
+            </div>
+            <div className="divide-y divide-[var(--border)]">
+              {[
+                {
+                  href: "/attendance",
+                  Icon: IconClock,
+                  title: "Attendance & breaks",
+                  desc: "Clock in, start or end breaks, and review your daily hours.",
+                },
+                {
+                  href: "/schedule",
+                  Icon: IconCalendar,
+                  title: "My schedule",
+                  desc: "Published shifts, weekly days off, branch holidays, and swaps.",
+                },
+                {
+                  href: "/leave#request-leave",
+                  Icon: IconSun,
+                  title: "Leave & time off",
+                  desc: "Check your balance, request full or half days, and track decisions.",
+                },
+                {
+                  href: "/portal",
+                  Icon: IconUsers,
+                  title: "My portal",
+                  desc: "One summary with your week, holidays, balances, and recent history.",
+                },
+              ].map(({ href, Icon, title, desc }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  className="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-[var(--surface-low)] transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--accent)]">
+                      <Icon size={15} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[var(--text-primary)]">
+                        {title}
+                      </p>
+                      <p className="text-xs text-[var(--text-secondary)] truncate">
+                        {desc}
+                      </p>
+                    </div>
+                  </div>
+                  <IconArrowRight size={15} className="shrink-0 text-[var(--text-muted)]" />
+                </Link>
+              ))}
+            </div>
+          </EditorialPanel>
         </WideWorkspace>
       </AppShell>
     );
@@ -211,46 +386,42 @@ export default async function RoleHomePage() {
 
   const setupChecklist = [
     {
-      label: "Add your first branch or work location",
-      done: stats.branchCount > 0,
+      label: "Branches & locations",
+      done: data.branchRows.length > 0,
       href: "/workplaces",
-      cta: "Branches & locations",
     },
     {
-      label: "Add team members to the staff list",
-      done: stats.staffCount > 0,
+      label: "Staff profiles",
+      done: data.staffCount > 0,
       href: "/employees",
-      cta: "Staff directory",
     },
     {
-      label: "Invite a branch manager or team member to sign in",
-      done: stats.pendingInvites > 0 || stats.staffCount > 1,
+      label: "Team invitations",
+      done: data.pendingInvites > 0 || data.staffCount > 1,
       href: "/invites",
-      cta: "Invitations",
     },
     {
-      label: "Set and publish attendance rules",
-      done: stats.policyCount > 0,
+      label: "Attendance rules",
+      done: data.policyCount > 0,
       href: "/policies",
-      cta: "Attendance rules",
     },
     {
-      label: "Publish your weekly schedule",
-      done: stats.publishedRosterCount > 0,
+      label: "Weekly roster published",
+      done: data.publishedRosterCount > 0,
       href: "/rosters",
-      cta: "Weekly roster",
     },
     ...(capMap.kiosk
       ? [
           {
-            label: "Pair a shared branch kiosk (optional)",
-            done: stats.kioskCount > 0,
+            label: "Branch kiosk paired",
+            done: data.kioskCount > 0,
             href: "/kiosk/admin",
-            cta: "Shared kiosk",
           },
         ]
       : []),
   ];
+  const setupDoneCount = setupChecklist.filter((s) => s.done).length;
+  const allSetupDone = setupDoneCount === setupChecklist.length;
 
   return (
     <AppShell
@@ -260,239 +431,347 @@ export default async function RoleHomePage() {
       enabledCapabilities={enabledCapabilities}
     >
       <WideWorkspace>
+        {/* Editorial Header with integrated context eyebrow & inline live readout */}
         <WorkspaceHeader
+          eyebrow={
+            isManager
+              ? `${organizationName} · ${workplaceName ?? "Assigned branch"} · ${readableDate}`
+              : `${organizationName} · All branches (${data.branchRows.length}) · ${readableDate}`
+          }
           title={
             isManager
-              ? `${workplaceName ?? "Branch"} today`
-              : `${organizationName} today`
+              ? `${workplaceName ?? "Branch"} operations`
+              : "Today’s operations"
           }
           subtitle={
             isManager
-              ? `Your team, schedules, and approvals for ${workplaceName ?? "your branch"} only.`
-              : "See who is working, what needs your decision, and jump straight to everyday tasks."
+              ? "Live team presence, branch coverage, and items waiting for your decision."
+              : "Branch-by-branch coverage and decisions waiting across your business."
           }
           helpHref={isManager ? "/help#managers" : "/help#getting-started"}
           helpLabel="How to use"
           actions={
-            <div className="flex flex-wrap gap-2">
-              <Link
-                href="/rosters"
-                className="inline-flex min-h-[42px] items-center rounded-lg border border-outline-soft bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-surface-container"
-              >
-                Publish schedule
-              </Link>
+            <>
+              <ActionLink href="/rosters" variant="secondary">
+                <IconCalendar size={14} />
+                Open roster
+              </ActionLink>
               {!isManager && (
-                <Link
-                  href="/employees"
-                  className="inline-flex min-h-[42px] items-center rounded-lg bg-brand-primary px-4 py-2 text-sm font-semibold text-white hover:opacity-95"
-                >
+                <ActionLink href="/employees" variant="primary">
+                  <IconUsers size={14} />
                   Add staff
-                </Link>
+                </ActionLink>
               )}
-            </div>
+            </>
           }
         />
 
-        {/* Scope hint for branch manager */}
-        {isManager && (
-          <div className="rounded-xl border border-info-dot/25 bg-info-bg px-4 py-3 text-xs text-info-text">
-            Showing <strong>{workplaceName ?? "your assigned branch"}</strong> only. Other branches and business-wide settings are hidden for your role.
+        {/* Quiet inline operational ledger strip (NOT interchangeable KPI cards!) */}
+        <section
+          aria-label="Live headcount summary"
+          className="flex flex-wrap items-baseline gap-x-8 gap-y-3 border-b border-[var(--border)] pb-5"
+        >
+          <div className="flex items-baseline gap-2">
+            <span className="text-[28px] font-semibold tracking-[-0.03em] text-[var(--text-primary)] tnum">
+              {data.totalWorking}
+            </span>
+            <span className="text-xs font-medium text-[var(--text-secondary)]">
+              working now of{" "}
+              <span className="font-semibold text-[var(--text-primary)] tnum">
+                {data.totalScheduled}
+              </span>{" "}
+              scheduled
+            </span>
           </div>
-        )}
 
-        {/* 4-column responsive KPI row */}
-        <section className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-          <div className="rounded-xl border border-outline-soft bg-white p-5 shadow-sm">
-            <p className="text-xs font-semibold text-slate-500">Active staff</p>
-            <p className="mt-2 text-3xl font-bold text-slate-900 tabular-nums">
-              {stats.staffCount}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Across {stats.branchCount} branch{stats.branchCount === 1 ? "" : "es"}
-            </p>
-          </div>
-          <div className="rounded-xl border border-outline-soft bg-white p-5 shadow-sm">
-            <p className="text-xs font-semibold text-slate-500">Clocked in now</p>
-            <p className="mt-2 text-3xl font-bold text-brand-primary tabular-nums">
-              {stats.workingNowCount}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">Live today</p>
-          </div>
-          <div className="rounded-xl border border-outline-soft bg-white p-5 shadow-sm">
-            <p className="text-xs font-semibold text-slate-500">
-              Attendance waiting review
-            </p>
-            <p className="mt-2 text-3xl font-bold text-warn-dot tabular-nums">
-              {stats.pendingAttendanceReviews}
-            </p>
-            <Link
-              href="/attendance/review"
-              className="mt-1 inline-block text-xs font-semibold text-brand-primary hover:underline"
-            >
-              Open attendance reviews →
-            </Link>
-          </div>
-          <div className="rounded-xl border border-outline-soft bg-white p-5 shadow-sm">
-            <p className="text-xs font-semibold text-slate-500">
-              Leave awaiting approval
-            </p>
-            <p className="mt-2 text-3xl font-bold text-info-dot tabular-nums">
-              {stats.pendingLeaveReviews}
-            </p>
-            <Link
-              href="/leave"
-              className="mt-1 inline-block text-xs font-semibold text-brand-primary hover:underline"
-            >
-              Open leave approvals →
-            </Link>
+          <span className="hidden h-5 w-px bg-[var(--border)] sm:inline-block" aria-hidden="true" />
+
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px] text-[var(--text-secondary)]">
+            <span>
+              <strong className="font-semibold text-[var(--text-primary)] tnum">
+                {data.staffCount}
+              </strong>{" "}
+              active staff
+            </span>
+            <span>
+              <strong className="font-semibold text-[var(--text-primary)] tnum">
+                {data.totalOnLeave}
+              </strong>{" "}
+              on leave today
+            </span>
+            <span className={totalWaiting > 0 ? "text-[var(--warn-text)]" : ""}>
+              <strong className="font-semibold tnum">{totalWaiting}</strong>{" "}
+              waiting for decision
+            </span>
           </div>
         </section>
 
-        {/* Main 2-column desktop workspace split */}
+        {/* Primary asymmetric operations split: Branch Coverage Ledger (7) | Decision Queue (5) */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-          {/* Left: Decisions & everyday tasks (7 cols) */}
-          <section className="lg:col-span-7 space-y-4">
-            <div className="rounded-xl border border-outline-soft bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-slate-900">
-                  Needs your attention
-                </h2>
-                <span className="rounded-full bg-surface-container px-2.5 py-0.5 text-xs font-semibold text-slate-700 tabular-nums">
-                  {totalWaiting} waiting
-                </span>
-              </div>
-
-              {totalWaiting === 0 ? (
-                <p className="mt-3 text-sm text-slate-600">
-                  You&apos;re all caught up — no attendance exceptions or leave requests are waiting right now.
-                </p>
-              ) : (
-                <div className="mt-3 divide-y divide-slate-100">
-                  {stats.pendingAttendanceReviews > 0 && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-                      <div>
-                        <p className="text-sm font-semibold text-slate-900">
-                          {stats.pendingAttendanceReviews} attendance review
-                          {stats.pendingAttendanceReviews === 1 ? "" : "s"}
-                        </p>
-                        <p className="text-xs text-slate-600">
-                          Missed punches, location checks, break fixes, or overtime waiting for a decision.
-                        </p>
-                      </div>
-                      <Link
-                        href="/attendance/review"
-                        className="rounded-lg bg-brand-primary px-3.5 py-2 text-xs font-semibold text-white"
-                      >
-                        Review attendance
-                      </Link>
-                    </div>
-                  )}
-                  {stats.pendingLeaveReviews > 0 && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-                      <div>
-                        <p className="text-sm font-semibold text-slate-900">
-                          {stats.pendingLeaveReviews} leave request
-                          {stats.pendingLeaveReviews === 1 ? "" : "s"}
-                        </p>
-                        <p className="text-xs text-slate-600">
-                          Check remaining balances and branch coverage before approving.
-                        </p>
-                      </div>
-                      <Link
-                        href="/leave"
-                        className="rounded-lg bg-brand-primary px-3.5 py-2 text-xs font-semibold text-white"
-                      >
-                        Review leave
-                      </Link>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Everyday task shortcuts */}
-            <div className="grid gap-3 sm:grid-cols-2">
-              {[
-                {
-                  title: "Weekly schedule",
-                  desc: "Assign shifts, spot overlaps, and publish to your team.",
-                  href: "/rosters",
-                },
-                {
-                  title: "Staff directory",
-                  desc: "View profiles, add new staff, or import from CSV.",
-                  href: "/employees",
-                },
-                {
-                  title: "Attendance rules",
-                  desc: "Set late allowance, break rules, and check future changes.",
-                  href: "/policies",
-                },
-                {
-                  title: "Shared kiosk & POS",
-                  desc: "Pair a branch tablet, set staff PINs, or test POS sync.",
-                  href: "/kiosk/admin",
-                },
-              ].map((card) => (
+          {/* LEFT: Branch Coverage Ledger — clean white hairline table/rows */}
+          <EditorialPanel className="lg:col-span-7 overflow-hidden">
+            <PanelHeader
+              eyebrow="Live presence"
+              title="Branch coverage"
+              subtitle={`Today’s staffing across ${data.branchRows.length} active location${data.branchRows.length === 1 ? "" : "s"}.`}
+              action={
                 <Link
-                  key={card.href}
-                  href={card.href}
-                  className="rounded-xl border border-outline-soft bg-white p-4 shadow-sm hover:border-teal-accent transition-colors"
+                  href="/workplaces"
+                  className="text-xs font-semibold text-[var(--accent)] hover:underline"
                 >
-                  <p className="text-sm font-semibold text-slate-900">{card.title}</p>
-                  <p className="mt-1 text-xs text-slate-600">{card.desc}</p>
+                  Manage locations →
+                </Link>
+              }
+            />
+
+            {data.branchRows.length === 0 ? (
+              <div className="px-5 py-8 text-center">
+                <p className="text-sm font-semibold text-[var(--text-primary)]">
+                  No branches added yet
+                </p>
+                <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                  Add your first office, store, or branch to start scheduling staff.
+                </p>
+                <div className="mt-3">
+                  <ActionLink href="/workplaces" variant="primary">
+                    Add first branch
+                  </ActionLink>
+                </div>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-[var(--border)] text-[13px]">
+                  <thead className="bg-[var(--surface-low)] text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                    <tr>
+                      <th className="px-5 py-2.5 text-left whitespace-nowrap">Branch</th>
+                      <th className="px-3 py-2.5 text-right whitespace-nowrap">Scheduled</th>
+                      <th className="px-3 py-2.5 text-right whitespace-nowrap">Working</th>
+                      <th className="px-3 py-2.5 text-right whitespace-nowrap">On leave</th>
+                      <th className="px-3 py-2.5 text-right whitespace-nowrap">Waiting</th>
+                      <th className="px-5 py-2.5 text-right whitespace-nowrap">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border)]">
+                    {data.branchRows.map((b) => (
+                      <tr
+                        key={b.id}
+                        className="hover:bg-[var(--surface-low)] transition-colors"
+                      >
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center gap-2.5">
+                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-secondary)]">
+                              <IconMapPin size={14} />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="font-semibold text-[var(--text-primary)] truncate">
+                                {b.name}
+                              </p>
+                              <p className="text-[11px] text-[var(--text-muted)] tnum">
+                                <span className="font-mono">{b.code}</span> ·{" "}
+                                {b.timezone} · {b.geofenceRadiusMeters} m area
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3.5 text-right font-medium text-[var(--text-secondary)] tnum">
+                          {b.scheduled}
+                        </td>
+                        <td className="px-3 py-3.5 text-right tnum">
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                b.working > 0
+                                  ? "bg-[var(--color-ok-dot)]"
+                                  : "bg-[var(--border-strong)]"
+                              }`}
+                            />
+                            {b.working}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3.5 text-right font-medium text-[var(--text-secondary)] tnum">
+                          {b.onLeave}
+                        </td>
+                        <td className="px-3 py-3.5 text-right tnum">
+                          {b.exceptions > 0 ? (
+                            <StatusTag tone="warn" dot>
+                              {b.exceptions}
+                            </StatusTag>
+                          ) : (
+                            <span className="text-[var(--text-muted)]">0</span>
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5 text-right">
+                          <Link
+                            href="/rosters"
+                            className="text-xs font-semibold text-[var(--accent)] hover:underline whitespace-nowrap"
+                          >
+                            Roster →
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Quick inline operations index below branch rows */}
+            <div className="grid grid-cols-2 divide-y sm:grid-cols-4 sm:divide-y-0 sm:divide-x divide-[var(--border)] border-t border-[var(--border)] bg-[var(--surface-low)]">
+              {[
+                { label: "Weekly roster", href: "/rosters", Icon: IconCalendar },
+                { label: "Staff directory", href: "/employees", Icon: IconUsers },
+                { label: "Attendance rules", href: "/policies", Icon: IconSliders },
+                { label: "Kiosk & POS", href: "/kiosk/admin", Icon: IconTablet },
+              ].map(({ label, href, Icon }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  className="flex items-center gap-2 px-4 py-3 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--color-teal-ink)] transition-colors"
+                >
+                  <Icon size={14} className="text-[var(--text-muted)] shrink-0" />
+                  <span className="truncate">{label}</span>
                 </Link>
               ))}
             </div>
-          </section>
+          </EditorialPanel>
 
-          {/* Right: Getting started checklist (5 cols) */}
-          {!isManager && (
-            <section className="lg:col-span-5 rounded-xl border border-outline-soft bg-white p-5 shadow-sm">
-              <h2 className="text-base font-semibold text-slate-900">
-                Setup checklist
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-600">
-                Everything needed to run attendance and scheduling smoothly.
-              </p>
-              <ul className="mt-4 space-y-2.5">
-                {setupChecklist.map((step) => (
+          {/* RIGHT: Decision Queue — distinct warm-cream editorial surface */}
+          <aside
+            aria-label="Decision queue"
+            className={`lg:col-span-5 rounded-[var(--radius-panel)] border overflow-hidden ${
+              totalWaiting > 0
+                ? "border-[var(--color-warn-border)] bg-[var(--surface-low)]"
+                : "border-[var(--border)] bg-[var(--surface-low)]"
+            }`}
+          >
+            <div className="flex items-baseline justify-between gap-2 border-b border-[var(--border)] px-5 py-3.5">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                  Action queue
+                </p>
+                <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+                  Waiting for your decision
+                </h2>
+              </div>
+              <StatusTag tone={totalWaiting > 0 ? "warn" : "ok"} dot>
+                {totalWaiting > 0 ? `${totalWaiting} pending` : "All clear"}
+              </StatusTag>
+            </div>
+
+            {data.decisions.length === 0 ? (
+              <div className="px-5 py-8 text-sm text-[var(--text-secondary)] space-y-3">
+                <p>
+                  No attendance exceptions or leave requests are waiting right now.
+                  Check the upcoming week or review branch settings anytime.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <ActionLink href="/attendance/review" variant="secondary">
+                    Attendance reviews
+                  </ActionLink>
+                  <ActionLink href="/leave" variant="secondary">
+                    Leave inbox
+                  </ActionLink>
+                </div>
+              </div>
+            ) : (
+              <ul className="divide-y divide-[var(--border)]">
+                {data.decisions.map((item) => (
                   <li
-                    key={step.label}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-outline-soft bg-surface-low px-3 py-2.5 text-xs"
+                    key={item.id}
+                    className={`relative px-5 py-3.5 flex items-start justify-between gap-3 ${
+                      item.urgent ? "border-l-2 border-l-[var(--color-warn-dot)]" : ""
+                    }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-                          step.done
-                            ? "bg-ok-bg text-ok-text"
-                            : "bg-surface-container text-slate-500"
-                        }`}
-                      >
-                        {step.done ? "✓" : "·"}
-                      </span>
-                      <span
-                        className={
-                          step.done
-                            ? "text-slate-600 line-through"
-                            : "font-medium text-slate-900"
-                        }
-                      >
-                        {step.label}
-                      </span>
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
+                        {item.title}
+                      </p>
+                      <p className="mt-0.5 text-[11px] font-medium text-[var(--text-muted)] tnum">
+                        {item.meta}
+                      </p>
+                      {item.detail && (
+                        <p className="mt-1 text-xs text-[var(--text-secondary)] line-clamp-2">
+                          {item.detail}
+                        </p>
+                      )}
                     </div>
                     <Link
-                      href={step.href}
-                      className="shrink-0 font-semibold text-brand-primary hover:underline"
+                      href={item.href}
+                      className="shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-teal-ink)] hover:bg-[var(--accent-soft)] transition-colors"
                     >
-                      {step.cta}
+                      {item.cta} →
                     </Link>
                   </li>
                 ))}
               </ul>
-            </section>
-          )}
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--surface-subtle)] px-5 py-2.5 text-xs">
+              <Link
+                href="/attendance/review"
+                className="font-semibold text-[var(--text-secondary)] hover:text-[var(--accent)] tnum"
+              >
+                Attendance reviews ({data.pendingAttCount})
+              </Link>
+              <Link
+                href="/leave"
+                className="font-semibold text-[var(--text-secondary)] hover:text-[var(--accent)] tnum"
+              >
+                Leave approvals ({data.pendingLeaveCount})
+              </Link>
+            </div>
+          </aside>
         </div>
+
+        {/* Quiet setup checklist horizontal strip for Owner/Admin */}
+        {!isManager && (
+          <section className="rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                  Setup
+                </span>
+                <span className="text-[13px] font-semibold text-[var(--text-primary)] tnum">
+                  {setupDoneCount} of {setupChecklist.length} complete
+                </span>
+                {allSetupDone && (
+                  <StatusTag tone="ok" dot>
+                    Ready
+                  </StatusTag>
+                )}
+              </div>
+              <div className="h-1.5 w-36 overflow-hidden rounded-full bg-[var(--surface-inset)]">
+                <div
+                  className="h-full bg-[var(--accent)] transition-all"
+                  style={{
+                    width: `${Math.round((setupDoneCount / setupChecklist.length) * 100)}%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap gap-2">
+              {setupChecklist.map((step) => (
+                <Link
+                  key={step.label}
+                  href={step.href}
+                  className={`inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    step.done
+                      ? "border-[var(--border)] bg-[var(--surface-low)] text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)]"
+                      : "border-[var(--color-teal-border)] bg-[var(--accent-soft)] text-[var(--color-teal-ink)] font-semibold hover:opacity-90"
+                  }`}
+                >
+                  {step.done ? (
+                    <IconCheck size={12} className="text-[var(--color-ok-dot)]" />
+                  ) : (
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
+                  )}
+                  {step.label}
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
       </WideWorkspace>
     </AppShell>
   );

@@ -262,13 +262,13 @@ export default async function HelpPage() {
           subtitle="Step-by-step guides tailored to your role and the features your business uses. Each guide shows where to go, what to click, and how to know it worked."
         />
 
-        {/* Quick jump pills */}
+        {/* Quick jump tabs */}
         <nav aria-label="Help topics" className="flex flex-wrap gap-2">
           {sections.map((s) => (
             <a
               key={s.id}
               href={`#${s.id}`}
-              className="rounded-full border border-outline-soft bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-teal-accent hover:text-brand-primary"
+              className="rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--color-teal-ink)] transition-colors"
             >
               {s.title}
             </a>
@@ -280,34 +280,36 @@ export default async function HelpPage() {
             <section
               key={section.id}
               id={section.id}
-              className="scroll-mt-24 space-y-4"
+              className="scroll-mt-24 space-y-3.5"
             >
-              <div>
-                <h2 className="text-xl font-semibold text-slate-900">
+              <div className="border-b border-[var(--border)] pb-2">
+                <h2 className="text-lg font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
                   {section.title}
                 </h2>
-                <p className="text-sm text-slate-600">{section.description}</p>
+                <p className="text-[13px] text-[var(--text-secondary)]">
+                  {section.description}
+                </p>
               </div>
 
               <div className="grid gap-4 lg:grid-cols-2">
                 {section.tasks.map((task) => (
                   <article
                     key={task.title}
-                    className="flex h-full flex-col justify-between rounded-xl border border-outline-soft bg-white p-5 shadow-sm"
+                    className="flex h-full flex-col justify-between rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] p-5"
                   >
                     <div>
-                      <h3 className="text-base font-semibold text-slate-900">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--accent)]">
+                        {task.where}
+                      </p>
+                      <h3 className="mt-1 text-[15px] font-semibold text-[var(--text-primary)]">
                         {task.title}
                       </h3>
-                      <p className="mt-1 text-xs font-medium text-brand-primary">
-                        Where to go: {task.where}
-                      </p>
-                      <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm text-slate-700">
+                      <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                         {task.steps.map((step) => (
                           <li key={step}>{step}</li>
                         ))}
                       </ol>
-                      <p className="mt-3 rounded-lg border border-ok-dot/20 bg-ok-bg/60 px-3 py-2 text-xs text-ok-text">
+                      <p className="mt-3.5 rounded-[var(--radius-control)] border border-[var(--color-ok-border)] bg-[var(--ok-bg)]/70 px-3 py-2 text-xs text-[var(--ok-text)]">
                         <strong>How you know it worked:</strong> {task.outcome}
                       </p>
                     </div>
@@ -315,7 +317,7 @@ export default async function HelpPage() {
                       <div className="mt-4">
                         <Link
                           href={task.href}
-                          className="inline-flex min-h-[38px] items-center rounded-lg border border-outline-soft bg-surface-low px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:border-teal-accent hover:text-brand-primary"
+                          className="inline-flex min-h-[36px] items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface-low)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--color-teal-ink)] transition-colors"
                         >
                           {task.linkLabel} →
                         </Link>
