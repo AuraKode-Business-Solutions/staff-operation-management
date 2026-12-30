@@ -135,6 +135,12 @@ export function DirectoryClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="/help#getting-started"
+            className="inline-flex min-h-[38px] items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            How to use
+          </a>
           {canWrite && workplaces.length > 0 && (
             <button
               type="button"

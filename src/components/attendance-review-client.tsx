@@ -89,6 +89,32 @@ const BREAK_LABELS: Record<string, string> = {
   GREATER_OF_FIXED_OR_ACTUAL: "Higher of both",
 };
 
+const REVIEW_STATUS_LABELS: Record<string, string> = {
+  PENDING: "Waiting for review",
+  APPROVED: "Approved",
+  REJECTED: "Declined",
+};
+
+const DAILY_STATUS_LABELS: Record<string, string> = {
+  OPEN: "In progress",
+  FINAL: "Finalized",
+  INCOMPLETE: "Incomplete",
+  NEEDS_REVIEW: "Waiting for manager review",
+};
+
+const PUNCH_STATUS_LABELS: Record<string, string> = {
+  RECORDED: "Recorded",
+  REJECTED: "Rejected",
+  NEEDS_REVIEW: "Waiting for manager review",
+};
+
+const LOCATION_STATUS_LABELS: Record<string, string> = {
+  CAPTURED: "Location captured",
+  DENIED: "Permission denied",
+  UNAVAILABLE: "Location unavailable",
+  SKIPPED: "Not required",
+};
+
 export function AttendanceReviewClient(props: {
   requests: ReviewQueueItem[];
   dailyRecords: TeamDailyItem[];
@@ -158,14 +184,22 @@ export function AttendanceReviewClient(props: {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-          Attendance reviews & daily hours
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Approve missed punches, break fixes, location checks, and overtime.
-          Every adjustment is logged separately so original events stay untouched.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            Attendance reviews &amp; working hours
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Approve missed punches, break fixes, location checks, and overtime.
+            Every adjustment is logged separately so original events stay untouched.
+          </p>
+        </div>
+        <a
+          href="/help#managers"
+          className="inline-flex min-h-[38px] items-center rounded-lg border border-outline-soft bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-surface-container"
+        >
+          How to use
+        </a>
       </div>
 
       {error && (
@@ -256,7 +290,7 @@ export function AttendanceReviewClient(props: {
                           : "bg-amber-100 text-amber-900"
                     }`}
                   >
-                    {r.status}
+                    {REVIEW_STATUS_LABELS[r.status] ?? r.status}
                   </span>
                 </div>
 
@@ -277,7 +311,7 @@ export function AttendanceReviewClient(props: {
                       hour: "2-digit",
                       minute: "2-digit",
                     })}{" "}
-                    · {r.punchEvent.locationStatus}
+                    · {LOCATION_STATUS_LABELS[r.punchEvent.locationStatus] ?? r.punchEvent.locationStatus}
                     {r.punchEvent.distanceMeters !== null
                       ? ` · ${r.punchEvent.distanceMeters} m`
                       : ""}
@@ -368,10 +402,10 @@ export function AttendanceReviewClient(props: {
                   Break deducted
                 </th>
                 <th className="px-3 py-2 text-left font-semibold text-slate-700">
-                  Net work
+                  Hours worked after breaks
                 </th>
                 <th className="px-3 py-2 text-left font-semibold text-slate-700">
-                  OT (pot. / appr.)
+                  Overtime (candidate / approved)
                 </th>
                 <th className="px-3 py-2 text-left font-semibold text-slate-700">
                   Status / Flags
@@ -419,7 +453,7 @@ export function AttendanceReviewClient(props: {
                           : "bg-amber-100 text-amber-900"
                       }`}
                     >
-                      {d.status}
+                      {DAILY_STATUS_LABELS[d.status] ?? d.status}
                     </span>
                     {d.exceptionReasons.length > 0 && (
                       <p className="mt-1 text-[11px] text-slate-600">
@@ -484,7 +518,7 @@ export function AttendanceReviewClient(props: {
                   </td>
                   <td className="px-3 py-2">
                     <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">
-                      {e.punchStatus}
+                      {PUNCH_STATUS_LABELS[e.punchStatus] ?? e.punchStatus}
                     </span>
                   </td>
                   <td className="px-3 py-2 text-slate-600">

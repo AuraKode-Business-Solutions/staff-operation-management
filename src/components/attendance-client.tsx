@@ -371,8 +371,8 @@ export function AttendanceClient(props: AttendanceClientProps) {
           : "Not clocked in";
 
   return (
-    <div className="mx-auto max-w-xl space-y-4">
-      <div className="flex items-start justify-between gap-3">
+    <div className="w-full space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
             Attendance
@@ -385,7 +385,17 @@ export function AttendanceClient(props: AttendanceClientProps) {
             .
           </p>
         </div>
+        <a
+          href="/help#employees"
+          className="inline-flex min-h-[38px] items-center rounded-lg border border-outline-soft bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-surface-container"
+        >
+          How to use
+        </a>
       </div>
+
+      {/* Desktop 2-column workspace split (mobile stays single-column action-first!) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+        <div className="lg:col-span-5 lg:sticky lg:top-20 space-y-4">
 
       {/* Stitch-styled Primary Outcome Banner (shown immediately after real server response) */}
       {result && (
@@ -618,6 +628,10 @@ export function AttendanceClient(props: AttendanceClientProps) {
           </div>
         )}
       </div>
+        </div>
+
+        {/* Right column on desktop: daily working hours, review form, requests & punch history */}
+        <div className="lg:col-span-7 space-y-5 min-w-0">
 
       {/* Daily Working Hours Breakdown */}
       {props.dailyRecords.length > 0 && (
@@ -682,7 +696,9 @@ export function AttendanceClient(props: AttendanceClientProps) {
                     </p>
                   </div>
                   <div className="rounded bg-white px-2 py-1.5">
-                    <p className="text-[10px] text-slate-500">Net work</p>
+                    <p className="text-[10px] text-slate-500">
+                      After breaks
+                    </p>
                     <p className="font-semibold text-teal-800">
                       {d.isIncomplete
                         ? "—"
@@ -866,7 +882,11 @@ export function AttendanceClient(props: AttendanceClientProps) {
                           : "bg-amber-100 text-amber-900"
                     }`}
                   >
-                    {r.status}
+                    {r.status === "APPROVED"
+                      ? "Approved"
+                      : r.status === "REJECTED"
+                        ? "Declined"
+                        : "Waiting for review"}
                   </span>
                 </div>
                 <p className="mt-0.5 text-slate-600">{r.employeeNote}</p>
@@ -909,8 +929,8 @@ export function AttendanceClient(props: AttendanceClientProps) {
                     {h.punchStatus === "RECORDED"
                       ? "Recorded"
                       : h.punchStatus === "NEEDS_REVIEW"
-                        ? "Needs review"
-                        : "Outside area"}
+                        ? "Waiting for manager review"
+                        : "Outside work area"}
                   </span>
                 </div>
                 <p className="mt-0.5 text-slate-600">{h.decisionReason}</p>
@@ -926,6 +946,8 @@ export function AttendanceClient(props: AttendanceClientProps) {
             ))}
           </ul>
         )}
+      </div>
+        </div>
       </div>
     </div>
   );

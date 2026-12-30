@@ -207,6 +207,14 @@ export function LeaveClient(props: {
   const [previewLoading, setPreviewLoading] = useState(false);
 
   // Decision / action state
+  const [selectedApprovalId, setSelectedApprovalId] = useState<string>(
+    () =>
+      props.teamRequests.find(
+        (r) => r.status === "PENDING" || r.status === "CANCEL_REQUESTED",
+      )?.id ??
+      props.teamRequests[0]?.id ??
+      "",
+  );
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [cancelNotes, setCancelNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -239,6 +247,13 @@ export function LeaveClient(props: {
   const pendingTeamCount = props.teamRequests.filter(
     (r) => r.status === "PENDING" || r.status === "CANCEL_REQUESTED",
   ).length;
+  const activeApproval =
+    props.teamRequests.find((r) => r.id === selectedApprovalId) ??
+    props.teamRequests.find(
+      (r) => r.status === "PENDING" || r.status === "CANCEL_REQUESTED",
+    ) ??
+    props.teamRequests[0] ??
+    null;
 
   useEffect(() => {
     if (!props.employeeLinked || !leaveTypeId || !startDate || !endDate) {
@@ -509,7 +524,14 @@ export function LeaveClient(props: {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-1.5 rounded-lg border border-slate-200 bg-white p-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={tab === "approvals" ? "/help#managers" : "/help#employees"}
+            className="inline-flex min-h-[38px] items-center rounded-lg border border-outline-soft bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-surface-container"
+          >
+            How to use
+          </a>
+          <div className="flex flex-wrap gap-1.5 rounded-lg border border-slate-200 bg-white p-1">
           <button
             type="button"
             onClick={() => setTab("my")}
@@ -548,6 +570,7 @@ export function LeaveClient(props: {
               Setup & accruals
             </button>
           )}
+          </div>
         </div>
       </div>
 
@@ -987,209 +1010,318 @@ export function LeaveClient(props: {
       )}
 
       {tab === "approvals" && props.canReview && (
-        <section className="space-y-4">
+        <section>
           {props.teamRequests.length === 0 ? (
             <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
               No team leave requests found in your assigned scope.
             </div>
           ) : (
-            props.teamRequests.map((r) => {
-              const badge = STATUS_BADGE[r.status];
-              return (
-                <article
-                  key={r.id}
-                  data-testid={`leave-review-card-${r.id}`}
-                  className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-base font-semibold text-slate-900">
-                        {r.employeeName}{" "}
-                        <span className="text-xs font-normal text-slate-500">
-                          ({r.employeeCode} · {r.workplaceName})
-                        </span>
-                      </h3>
-                      <p className="mt-0.5 text-sm text-slate-700">
-                        <strong>{r.leaveTypeName}</strong> ({r.isPaid ? "Paid" : "Unpaid"}) ·{" "}
-                        {formatLeaveDays(r.totalHundredths)} ·{" "}
-                        {r.startDate === r.endDate
-                          ? r.startDate
-                          : `${r.startDate} to ${r.endDate}`}{" "}
-                        · {formatHalfDayLabel(r.halfDaySession)}
-                      </p>
-                    </div>
-                    <span
-                      className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${badge.className}`}
-                    >
-                      {badge.label}
+            <div className="grid gap-5 lg:grid-cols-12 lg:items-start">
+              {/* Left pane: selectable request queue */}
+              <div
+                aria-label="Leave approval queue"
+                className="space-y-2.5 lg:col-span-5"
+              >
+                <div className="flex items-center justify-between px-1 text-xs text-slate-500">
+                  <span className="font-semibold uppercase tracking-wide text-slate-600">
+                    Team requests ({props.teamRequests.length})
+                  </span>
+                  {pendingTeamCount > 0 && (
+                    <span className="font-medium text-warn-text">
+                      {pendingTeamCount} waiting for decision
                     </span>
-                  </div>
-
-                  <p className="mt-2 text-xs text-slate-700">
-                    Reason: {r.reason}
-                    {r.cancelReason ? ` · Cancel reason: ${r.cancelReason}` : ""}
-                  </p>
-
-                  {r.isPaid && r.balanceAvailableHundredths !== null && (
-                    <p className="mt-1 text-xs text-slate-600">
-                      Current remaining balance:{" "}
-                      <strong className="text-slate-900">
-                        {formatLeaveDays(r.balanceAvailableHundredths)}
-                      </strong>
-                    </p>
                   )}
+                </div>
 
-                  {/* Branch coverage snapshot with real-data short-staffed warning */}
-                  {r.coverage.length > 0 && (
-                    <div className="mt-3 rounded-lg border border-outline-soft bg-surface-low p-3.5 text-xs space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="font-semibold text-slate-900">
-                          Branch coverage ({r.workplaceName})
-                        </p>
-                        {r.coverage.some((c) => c.isShortStaffed) && (
-                          <span
-                            role="alert"
-                            className="inline-flex items-center gap-1.5 rounded-md border border-warn-dot/30 bg-warn-bg px-2 py-0.5 font-semibold text-warn-text"
-                          >
-                            <span className="h-1.5 w-1.5 rounded-full bg-warn-dot" aria-hidden="true" />
-                            Short-staffed warning
+                {props.teamRequests.map((r) => {
+                  const badge = STATUS_BADGE[r.status];
+                  const isSelected = activeApproval?.id === r.id;
+                  const hasShortStaffed = r.coverage.some((c) => c.isShortStaffed);
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      data-testid={`leave-queue-item-${r.id}`}
+                      onClick={() => setSelectedApprovalId(r.id)}
+                      aria-pressed={isSelected}
+                      className={`w-full rounded-xl border p-4 text-left transition-colors ${
+                        isSelected
+                          ? "border-brand-primary bg-teal-50/50 shadow-sm ring-1 ring-brand-primary/30"
+                          : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-slate-900">
+                            {r.employeeName}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {r.workplaceName} · {r.leaveTypeName}
+                          </p>
+                        </div>
+                        <span
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
+                        >
+                          <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} aria-hidden="true" />
+                          {badge.label}
+                        </span>
+                      </div>
+
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
+                        <span className="tabular-nums">
+                          {r.startDate === r.endDate
+                            ? r.startDate
+                            : `${r.startDate} to ${r.endDate}`}{" "}
+                          · {formatLeaveDays(r.totalHundredths)} · {formatHalfDayLabel(r.halfDaySession)}
+                        </span>
+                        {hasShortStaffed && (
+                          <span className="rounded bg-warn-bg px-1.5 py-0.5 text-[11px] font-semibold text-warn-text">
+                            Short-staffed
                           </span>
                         )}
                       </div>
-                      <div className="space-y-2 text-slate-700">
-                        {r.coverage.map((c) => (
-                          <div
-                            key={c.date}
-                            className={`rounded-md border p-2.5 ${
-                              c.isShortStaffed
-                                ? "border-warn-dot/30 bg-warn-bg/60"
-                                : "border-outline-soft bg-white"
-                            }`}
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-semibold text-slate-900 tabular-nums">
-                                {c.date}
-                                {c.requestedWindowLabel ? (
-                                  <span className="ml-1.5 font-normal text-slate-600">
-                                    · {c.requestedWindowLabel}
-                                  </span>
-                                ) : null}
-                              </span>
-                              {c.hasPublishedShifts && (
-                                <span
-                                  data-testid={`coverage-pill-${c.date}`}
-                                  className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-                                    c.isShortStaffed
-                                      ? "border-warn-dot/30 bg-warn-bg text-warn-text"
-                                      : "border-ok-dot/25 bg-ok-bg text-ok-text"
-                                  }`}
-                                >
-                                  {(c.availableWorkingNames ?? c.scheduledNames).length} working
-                                  {c.minimumRequired ? ` / ${c.minimumRequired} min` : ""}
-                                </span>
-                              )}
-                            </div>
-                            <p className="mt-1">
-                              Working:{" "}
-                              {(c.availableWorkingNames ?? c.scheduledNames).length > 0
-                                ? (c.availableWorkingNames ?? c.scheduledNames).join(", ")
-                                : "None scheduled"}
-                              {c.offNames.length > 0 ? ` · Off: ${c.offNames.join(", ")}` : ""}
-                              {c.onLeaveNames.length > 0 ? (
-                                <span className="font-medium text-warn-text">
-                                  {" "}
-                                  · On leave: {c.onLeaveNames.join(", ")}
-                                </span>
-                              ) : null}
-                            </p>
-                            {c.isShortStaffed && c.warningMessage && (
-                              <p className="mt-1 font-semibold text-warn-text">
-                                {c.warningMessage}
-                              </p>
-                            )}
-                          </div>
-                        ))}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Right pane: sticky selected request detail & branch coverage */}
+              {activeApproval && (() => {
+                const r = activeApproval;
+                const badge = STATUS_BADGE[r.status];
+                return (
+                  <article
+                    key={r.id}
+                    data-testid={`leave-review-card-${r.id}`}
+                    className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:sticky lg:top-20 lg:col-span-7"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-4">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          Selected request
+                        </p>
+                        <h3 className="mt-0.5 text-lg font-semibold text-slate-900">
+                          {r.employeeName}{" "}
+                          <span className="text-xs font-normal text-slate-500">
+                            ({r.employeeCode} · {r.workplaceName})
+                          </span>
+                        </h3>
+                        <p className="mt-1 text-sm text-slate-700">
+                          <strong>{r.leaveTypeName}</strong> ({r.isPaid ? "Paid" : "Unpaid"}) ·{" "}
+                          {formatLeaveDays(r.totalHundredths)} ·{" "}
+                          <span className="tabular-nums">
+                            {r.startDate === r.endDate
+                              ? r.startDate
+                              : `${r.startDate} to ${r.endDate}`}
+                          </span>{" "}
+                          · {formatHalfDayLabel(r.halfDaySession)}
+                        </p>
+                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${badge.className}`}
+                      >
+                        <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} aria-hidden="true" />
+                        {badge.label}
+                      </span>
+                    </div>
+
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                        <p className="font-semibold text-slate-700">Employee&apos;s note</p>
+                        <p className="mt-1 text-slate-800">{r.reason || "No reason added."}</p>
+                        {r.cancelReason ? (
+                          <p className="mt-1.5 font-medium text-warn-text">
+                            Cancel reason: {r.cancelReason}
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                        <p className="font-semibold text-slate-700">Remaining balance</p>
+                        <p className="mt-1 text-base font-bold text-slate-900">
+                          {r.isPaid && r.balanceAvailableHundredths !== null
+                            ? formatLeaveDays(r.balanceAvailableHundredths)
+                            : r.isPaid
+                              ? "—"
+                              : "Unpaid leave"}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {r.isPaid
+                            ? r.status === "APPROVED"
+                              ? `Used ${formatLeaveDays(r.totalHundredths)} from balance`
+                              : `Uses ${formatLeaveDays(r.totalHundredths)} if approved`
+                            : "Tracked separately for payroll"}
+                        </p>
                       </div>
                     </div>
-                  )}
 
-                  {(r.status === "PENDING" ||
-                    r.status === "CANCEL_REQUESTED" ||
-                    r.status === "APPROVED") &&
-                    props.leaveEnabled && (
-                      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-                        <input
-                          type="text"
-                          placeholder="Add a note (optional for approve, recommended for decline/cancel)"
-                          value={notes[r.id] ?? ""}
-                          onChange={(e) =>
-                            setNotes((p) => ({ ...p, [r.id]: e.target.value }))
-                          }
-                          className="flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-xs"
-                        />
-                        <div className="flex flex-wrap gap-2">
-                          {r.status === "PENDING" && (
-                            <>
-                              <button
-                                type="button"
-                                disabled={busyId === r.id}
-                                onClick={() => void handleReview(r.id, "APPROVE")}
-                                className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                              >
-                                Approve
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busyId === r.id}
-                                onClick={() => void handleReview(r.id, "REJECT")}
-                                className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
-                              >
-                                Decline
-                              </button>
-                            </>
+                    {/* Branch coverage snapshot with real-data short-staffed warning */}
+                    {r.coverage.length > 0 && (
+                      <div className="mt-4 rounded-lg border border-outline-soft bg-surface-low p-4 text-xs space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="font-semibold text-slate-900">
+                            Branch coverage ({r.workplaceName})
+                          </p>
+                          {r.coverage.some((c) => c.isShortStaffed) && (
+                            <span
+                              role="alert"
+                              className="inline-flex items-center gap-1.5 rounded-md border border-warn-dot/30 bg-warn-bg px-2.5 py-0.5 font-semibold text-warn-text"
+                            >
+                              <span className="h-1.5 w-1.5 rounded-full bg-warn-dot" aria-hidden="true" />
+                              Short-staffed warning
+                            </span>
                           )}
-                          {r.status === "CANCEL_REQUESTED" && (
-                            <>
+                        </div>
+                        <div className="space-y-2 text-slate-700">
+                          {r.coverage.map((c) => (
+                            <div
+                              key={c.date}
+                              className={`rounded-md border p-3 ${
+                                c.isShortStaffed
+                                  ? "border-warn-dot/30 bg-warn-bg/60"
+                                  : "border-outline-soft bg-white"
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-semibold text-slate-900 tabular-nums">
+                                  {c.date}
+                                  {c.requestedWindowLabel ? (
+                                    <span className="ml-1.5 font-normal text-slate-600">
+                                      · {c.requestedWindowLabel}
+                                    </span>
+                                  ) : null}
+                                </span>
+                                {c.hasPublishedShifts && (
+                                  <span
+                                    data-testid={`coverage-pill-${c.date}`}
+                                    className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                                      c.isShortStaffed
+                                        ? "border-warn-dot/30 bg-warn-bg text-warn-text"
+                                        : "border-ok-dot/25 bg-ok-bg text-ok-text"
+                                    }`}
+                                  >
+                                    {(c.availableWorkingNames ?? c.scheduledNames).length} working
+                                    {c.minimumRequired ? ` / ${c.minimumRequired} min` : ""}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-1.5">
+                                Working:{" "}
+                                {(c.availableWorkingNames ?? c.scheduledNames).length > 0
+                                  ? (c.availableWorkingNames ?? c.scheduledNames).join(", ")
+                                  : "None scheduled"}
+                                {c.offNames.length > 0 ? ` · Off: ${c.offNames.join(", ")}` : ""}
+                                {c.onLeaveNames.length > 0 ? (
+                                  <span className="font-medium text-warn-text">
+                                    {" "}
+                                    · On leave: {c.onLeaveNames.join(", ")}
+                                  </span>
+                                ) : null}
+                              </p>
+                              {c.isShortStaffed && c.warningMessage && (
+                                <p className="mt-1.5 font-semibold text-warn-text">
+                                  {c.warningMessage}
+                                </p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {(r.status === "PENDING" ||
+                      r.status === "CANCEL_REQUESTED" ||
+                      r.status === "APPROVED") &&
+                      props.leaveEnabled && (
+                        <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
+                          <div>
+                            <label
+                              htmlFor={`decision-note-${r.id}`}
+                              className="block text-xs font-semibold text-slate-700"
+                            >
+                              Decision note
+                            </label>
+                            <input
+                              id={`decision-note-${r.id}`}
+                              type="text"
+                              placeholder="Optional to approve, helpful when declining or cancelling"
+                              value={notes[r.id] ?? ""}
+                              onChange={(e) =>
+                                setNotes((p) => ({ ...p, [r.id]: e.target.value }))
+                              }
+                              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+                            />
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {r.status === "PENDING" && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busyId === r.id}
+                                  onClick={() => void handleReview(r.id, "APPROVE")}
+                                  className="min-h-[42px] rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyId === r.id}
+                                  onClick={() => void handleReview(r.id, "REJECT")}
+                                  className="min-h-[42px] rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                                >
+                                  Decline
+                                </button>
+                              </>
+                            )}
+                            {r.status === "CANCEL_REQUESTED" && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busyId === r.id}
+                                  onClick={() =>
+                                    void handleReview(r.id, "APPROVE_CANCEL")
+                                  }
+                                  className="min-h-[42px] rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-50"
+                                >
+                                  Approve cancellation
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyId === r.id}
+                                  onClick={() =>
+                                    void handleReview(r.id, "REJECT_CANCEL")
+                                  }
+                                  className="min-h-[42px] rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                  Keep approved
+                                </button>
+                              </>
+                            )}
+                            {r.status === "APPROVED" && (
                               <button
                                 type="button"
                                 disabled={busyId === r.id}
                                 onClick={() =>
                                   void handleReview(r.id, "APPROVE_CANCEL")
                                 }
-                                className="rounded-md bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-700 disabled:opacity-50"
+                                className="min-h-[42px] rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
                               >
-                                Approve cancellation
+                                Cancel & restore balance
                               </button>
-                              <button
-                                type="button"
-                                disabled={busyId === r.id}
-                                onClick={() =>
-                                  void handleReview(r.id, "REJECT_CANCEL")
-                                }
-                                className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                              >
-                                Keep approved
-                              </button>
-                            </>
-                          )}
-                          {r.status === "APPROVED" && (
-                            <button
-                              type="button"
-                              disabled={busyId === r.id}
-                              onClick={() =>
-                                void handleReview(r.id, "APPROVE_CANCEL")
-                              }
-                              className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-                            >
-                              Cancel & restore balance
-                            </button>
-                          )}
+                            )}
+                          </div>
                         </div>
-                      </div>
+                      )}
+
+                    {r.reviewedByName && (
+                      <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                        Last updated by <strong>{r.reviewedByName}</strong>
+                        {r.decisionNote ? ` — "${r.decisionNote}"` : ""}
+                      </p>
                     )}
-                </article>
-              );
-            })
+                  </article>
+                );
+              })()}
+            </div>
           )}
         </section>
       )}
