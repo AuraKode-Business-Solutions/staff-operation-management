@@ -35,6 +35,8 @@ import {
 } from "../rosters/time";
 import { DEFAULT_GEOFENCE_RADIUS_METERS } from "../shared/vocabulary";
 import { evaluateGeofenceDecision, type GeofenceCandidate } from "./geofence";
+import { recalculateDailyRecordTx } from "./hours-service";
+import { pairBreakEvents } from "./calculator";
 
 export const submitPunchSchema = z.object({
   clientEventId: z.string().trim().min(6).max(120),
@@ -55,9 +57,12 @@ export const createReviewRequestSchema = z.object({
     "MISSED_CLOCK_OUT",
     "LOCATION_REVIEW",
     "UNSCHEDULED_PUNCH",
+    "BREAK_CORRECTION",
+    "OVERTIME_APPROVAL",
   ]),
   workDate: z.string().refine(isValidIsoDate, "Use YYYY-MM-DD date format."),
   requestedTimeUtc: z.string().datetime().optional().nullable(),
+  requestedMinutes: z.number().int().min(0).max(720).optional().nullable(),
   punchEventId: z.string().uuid().optional().nullable(),
   sessionId: z.string().uuid().optional().nullable(),
   employeeNote: z.string().trim().min(3).max(500),
@@ -66,6 +71,8 @@ export const createReviewRequestSchema = z.object({
 export const reviewAttendanceRequestSchema = z.object({
   decision: z.enum(["APPROVE", "REJECT"]),
   decisionNote: z.string().trim().min(2).max(500),
+  approvedTimeUtc: z.string().datetime().optional().nullable(),
+  approvedMinutes: z.number().int().min(0).max(720).optional().nullable(),
 });
 
 function dateToIso(d: Date): string {
@@ -403,6 +410,8 @@ export async function getMyAttendanceState(
         context: null,
         openSession: null,
         todaySession: null,
+        openBreak: null,
+        dailyRecords: [],
         history: [],
         reviews: [],
       };
@@ -433,9 +442,20 @@ export async function getMyAttendanceState(
             workDate: true,
           },
         },
+        breakEvents: { orderBy: { occurredAt: "asc" } },
       },
       orderBy: { clockInAt: "desc" },
     });
+
+    const openBreakInfo = openSession
+      ? pairBreakEvents(
+          openSession.breakEvents.map((b) => ({
+            id: b.id,
+            eventType: b.eventType,
+            occurredAt: b.occurredAt,
+          })),
+        )
+      : null;
 
     const todaySession = openSession
       ? openSession
@@ -457,11 +477,12 @@ export async function getMyAttendanceState(
                 workDate: true,
               },
             },
+            breakEvents: { orderBy: { occurredAt: "asc" } },
           },
           orderBy: { createdAt: "desc" },
         });
 
-    const [history, reviews] = await Promise.all([
+    const [history, reviews, dailyRecords] = await Promise.all([
       tx.attendancePunchEvent.findMany({
         where: {
           organizationId: actor.organizationId,
@@ -485,6 +506,25 @@ export async function getMyAttendanceState(
         orderBy: { createdAt: "desc" },
         take: 20,
       }),
+      tx.attendanceDailyRecord.findMany({
+        where: {
+          organizationId: actor.organizationId,
+          employeeId: employee.id,
+        },
+        include: {
+          workplace: { select: { id: true, name: true } },
+          shiftRevision: {
+            select: {
+              shiftName: true,
+              startTimeLocal: true,
+              endTimeLocal: true,
+              crossesMidnight: true,
+            },
+          },
+        },
+        orderBy: [{ workDate: "desc" }, { recalculatedAt: "desc" }],
+        take: 14,
+      }),
     ]);
 
     return {
@@ -492,6 +532,10 @@ export async function getMyAttendanceState(
       context,
       openSession,
       todaySession,
+      openBreak: openBreakInfo?.hasUnclosedBreak
+        ? { startedAt: openBreakInfo.openBreakStartAt }
+        : null,
+      dailyRecords,
       history,
       reviews,
     };
@@ -828,6 +872,17 @@ export async function submitEmployeePunch(
       });
     }
 
+    // 7. Recalculate derived daily hours & flags atomically
+    let dailyRecord = null;
+    if (sessionId) {
+      const recalc = await recalculateDailyRecordTx(
+        tx,
+        actor.organizationId,
+        sessionId,
+      );
+      dailyRecord = recalc.record;
+    }
+
     // Privacy invariant: keep raw GPS lat/lon OUT of general audit logs!
     await recordAuditEventTx(tx, {
       organizationId: actor.organizationId,
@@ -856,6 +911,7 @@ export async function submitEmployeePunch(
       deduplicated: false,
       event: punchEvent,
       session: updatedSession,
+      dailyRecord,
       nextAction: finalNextAction,
     };
   });
@@ -895,6 +951,7 @@ export async function createAttendanceReviewRequest(
         requestedTimeUtc: data.requestedTimeUtc
           ? new Date(data.requestedTimeUtc)
           : null,
+        requestedMinutes: data.requestedMinutes ?? null,
         employeeNote: data.employeeNote,
         status: "PENDING",
       },
@@ -1058,8 +1115,113 @@ export async function reviewAttendanceRequest(
       },
     });
 
-    // Update derived session state cleanly WITHOUT overwriting original punch event.
+    // Append approved adjustment & update derived session state WITHOUT overwriting original punch/break events.
     if (existing.sessionId) {
+      if (data.decision === "APPROVE") {
+        const effectiveTime = data.approvedTimeUtc
+          ? new Date(data.approvedTimeUtc)
+          : existing.requestedTimeUtc;
+        const overrideMins =
+          typeof data.approvedMinutes === "number"
+            ? data.approvedMinutes
+            : existing.requestedMinutes;
+
+        if (existing.requestType === "MISSED_CLOCK_OUT" && effectiveTime) {
+          await tx.attendanceAdjustment.create({
+            data: {
+              id: randomUUID(),
+              organizationId: actor.organizationId,
+              sessionId: existing.sessionId,
+              employeeId: existing.employeeId,
+              workDate: existing.workDate,
+              reviewRequestId: existing.id,
+              adjustmentType: "CLOCK_OUT_TIME",
+              effectiveTimeUtc: effectiveTime,
+              reason: data.decisionNote,
+              approvedByUserId: actor.userId,
+              approvedAt: now,
+            },
+          });
+          await tx.attendanceSession.update({
+            where: { id: existing.sessionId },
+            data: { clockOutAt: effectiveTime, status: "CLOSED" },
+          });
+        } else if (existing.requestType === "MISSED_CLOCK_IN" && effectiveTime) {
+          await tx.attendanceAdjustment.create({
+            data: {
+              id: randomUUID(),
+              organizationId: actor.organizationId,
+              sessionId: existing.sessionId,
+              employeeId: existing.employeeId,
+              workDate: existing.workDate,
+              reviewRequestId: existing.id,
+              adjustmentType: "CLOCK_IN_TIME",
+              effectiveTimeUtc: effectiveTime,
+              reason: data.decisionNote,
+              approvedByUserId: actor.userId,
+              approvedAt: now,
+            },
+          });
+          await tx.attendanceSession.update({
+            where: { id: existing.sessionId },
+            data: { clockInAt: effectiveTime },
+          });
+        } else if (existing.requestType === "BREAK_CORRECTION") {
+          if (typeof overrideMins === "number") {
+            await tx.attendanceAdjustment.create({
+              data: {
+                id: randomUUID(),
+                organizationId: actor.organizationId,
+                sessionId: existing.sessionId,
+                employeeId: existing.employeeId,
+                workDate: existing.workDate,
+                reviewRequestId: existing.id,
+                adjustmentType: "BREAK_MINUTES_OVERRIDE",
+                overrideMinutes: overrideMins,
+                reason: data.decisionNote,
+                approvedByUserId: actor.userId,
+                approvedAt: now,
+              },
+            });
+          } else if (effectiveTime) {
+            await tx.attendanceAdjustment.create({
+              data: {
+                id: randomUUID(),
+                organizationId: actor.organizationId,
+                sessionId: existing.sessionId,
+                employeeId: existing.employeeId,
+                workDate: existing.workDate,
+                reviewRequestId: existing.id,
+                adjustmentType: "CLOSE_UNFINISHED_BREAK",
+                effectiveTimeUtc: effectiveTime,
+                reason: data.decisionNote,
+                approvedByUserId: actor.userId,
+                approvedAt: now,
+              },
+            });
+          }
+        } else if (
+          existing.requestType === "OVERTIME_APPROVAL" &&
+          typeof overrideMins === "number"
+        ) {
+          await tx.attendanceAdjustment.create({
+            data: {
+              id: randomUUID(),
+              organizationId: actor.organizationId,
+              sessionId: existing.sessionId,
+              employeeId: existing.employeeId,
+              workDate: existing.workDate,
+              reviewRequestId: existing.id,
+              adjustmentType: "OVERTIME_APPROVAL",
+              overrideMinutes: overrideMins,
+              reason: data.decisionNote,
+              approvedByUserId: actor.userId,
+              approvedAt: now,
+            },
+          });
+        }
+      }
+
       const remainingPending = await tx.attendanceReviewRequest.count({
         where: {
           organizationId: actor.organizationId,
@@ -1086,6 +1248,12 @@ export async function reviewAttendanceRequest(
           },
         });
       }
+
+      await recalculateDailyRecordTx(
+        tx,
+        actor.organizationId,
+        existing.sessionId,
+      );
     }
 
     // Notify employee of the review outcome

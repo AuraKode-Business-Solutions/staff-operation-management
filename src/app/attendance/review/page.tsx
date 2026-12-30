@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { AttendanceReviewClient } from "@/components/attendance-review-client";
+import { listDailyRecordsForActor } from "@/modules/attendance/hours-service";
 import {
   listAttendanceHistoryForActor,
   listAttendanceReviewQueue,
@@ -29,8 +30,9 @@ export default async function AttendanceReviewPage() {
   }
 
   const prisma = getPrisma();
-  const [requests, history, capMap] = await Promise.all([
+  const [requests, dailyRecords, history, capMap] = await Promise.all([
     listAttendanceReviewQueue(prisma, actor),
+    listDailyRecordsForActor(prisma, actor, { scope: "team" }),
     listAttendanceHistoryForActor(prisma, actor),
     getCapabilityMap(prisma, actor.organizationId),
   ]);
@@ -52,6 +54,7 @@ export default async function AttendanceReviewPage() {
           requestType: r.requestType,
           workDate: r.workDate.toISOString().slice(0, 10),
           status: r.status,
+          requestedMinutes: r.requestedMinutes,
           employeeNote: r.employeeNote,
           decisionNote: r.decisionNote,
           reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : null,
@@ -73,6 +76,37 @@ export default async function AttendanceReviewPage() {
           reviewedBy: r.reviewedBy
             ? { displayName: r.reviewedBy.displayName }
             : null,
+        }))}
+        dailyRecords={dailyRecords.map((d) => ({
+          id: d.id,
+          sessionId: d.sessionId,
+          workDate: d.workDate.toISOString().slice(0, 10),
+          employee: d.employee,
+          workplace: { name: d.workplace.name },
+          shiftName: d.shiftRevision?.shiftName ?? null,
+          crossesMidnight: d.shiftRevision?.crossesMidnight ?? false,
+          breakHandlingMode: d.breakHandlingMode,
+          presenceMinutes: d.presenceMinutes,
+          actualBreakMinutes: d.actualBreakMinutes,
+          fixedBreakMinutes: d.fixedBreakMinutes,
+          deductedBreakMinutes: d.deductedBreakMinutes,
+          netWorkingMinutes: d.netWorkingMinutes,
+          isLate: d.isLate,
+          lateMinutes: d.lateMinutes,
+          isEarlyDeparture: d.isEarlyDeparture,
+          earlyDepartureMinutes: d.earlyDepartureMinutes,
+          isMinimumHoursShort: d.isMinimumHoursShort,
+          potentialOvertimeMinutes: d.potentialOvertimeMinutes,
+          approvedOvertimeMinutes: d.approvedOvertimeMinutes,
+          hasUnclosedBreak: d.hasUnclosedBreak,
+          isIncomplete: d.isIncomplete,
+          status: d.status,
+          exceptionReasons: Array.isArray(d.exceptionReasons)
+            ? (d.exceptionReasons as string[])
+            : [],
+          payableRegularMinutes: d.payableRegularMinutes,
+          payableOvertimeMinutes: d.payableOvertimeMinutes,
+          adjustmentCount: d.session.adjustments.length,
         }))}
         history={history.map((e) => ({
           id: e.id,

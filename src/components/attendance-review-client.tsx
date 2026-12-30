@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { formatDurationMinutes } from "@/modules/attendance/calculator";
 
 interface ReviewQueueItem {
   id: string;
   requestType: string;
   workDate: string;
   status: "PENDING" | "APPROVED" | "REJECTED";
+  requestedMinutes: number | null;
   employeeNote: string;
   decisionNote: string | null;
   reviewedAt: string | null;
@@ -25,6 +27,36 @@ interface ReviewQueueItem {
     decisionReason: string;
   } | null;
   reviewedBy: { displayName: string } | null;
+}
+
+interface TeamDailyItem {
+  id: string;
+  sessionId: string;
+  workDate: string;
+  employee: { fullName: string; employeeCode: string };
+  workplace: { name: string };
+  shiftName: string | null;
+  crossesMidnight: boolean;
+  breakHandlingMode: string;
+  presenceMinutes: number;
+  actualBreakMinutes: number;
+  fixedBreakMinutes: number;
+  deductedBreakMinutes: number;
+  netWorkingMinutes: number;
+  isLate: boolean;
+  lateMinutes: number;
+  isEarlyDeparture: boolean;
+  earlyDepartureMinutes: number;
+  isMinimumHoursShort: boolean;
+  potentialOvertimeMinutes: number;
+  approvedOvertimeMinutes: number;
+  hasUnclosedBreak: boolean;
+  isIncomplete: boolean;
+  status: "OPEN" | "FINAL" | "INCOMPLETE" | "NEEDS_REVIEW";
+  exceptionReasons: string[];
+  payableRegularMinutes: number;
+  payableOvertimeMinutes: number;
+  adjustmentCount: number;
 }
 
 interface TeamPunchItem {
@@ -47,35 +79,64 @@ const REQUEST_LABELS: Record<string, string> = {
   MISSED_CLOCK_OUT: "Missed clock-out",
   LOCATION_REVIEW: "Location review",
   UNSCHEDULED_PUNCH: "Unscheduled punch",
+  BREAK_CORRECTION: "Break correction",
+  OVERTIME_APPROVAL: "Overtime approval",
+};
+
+const BREAK_LABELS: Record<string, string> = {
+  FIXED_DEDUCTION: "Fixed lunch",
+  ACTUAL_PUNCHES: "Actual breaks",
+  GREATER_OF_FIXED_OR_ACTUAL: "Higher of both",
 };
 
 export function AttendanceReviewClient(props: {
   requests: ReviewQueueItem[];
+  dailyRecords: TeamDailyItem[];
   history: TeamPunchItem[];
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<"queue" | "history">("queue");
+  const [tab, setTab] = useState<"queue" | "daily" | "history">("queue");
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [minutes, setMinutes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const pendingCount = props.requests.filter((r) => r.status === "PENDING").length;
 
-  async function handleDecision(id: string, decision: "APPROVE" | "REJECT") {
-    const decisionNote = (notes[id] ?? "").trim();
+  async function handleDecision(
+    item: ReviewQueueItem,
+    decision: "APPROVE" | "REJECT",
+  ) {
+    const decisionNote = (notes[item.id] ?? "").trim();
     if (decisionNote.length < 2) {
       setError("Add a brief reason before saving your decision.");
       return;
     }
-    setBusyId(id);
+    const minStr = minutes[item.id];
+    const approvedMinutes =
+      minStr !== undefined && minStr.trim() !== ""
+        ? Number(minStr)
+        : item.requestedMinutes;
+
+    setBusyId(item.id);
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(`/api/v1/attendance/requests/${id}/review`, {
+      const payload: Record<string, unknown> = { decision, decisionNote };
+      if (
+        decision === "APPROVE" &&
+        (item.requestType === "BREAK_CORRECTION" ||
+          item.requestType === "OVERTIME_APPROVAL") &&
+        typeof approvedMinutes === "number" &&
+        Number.isFinite(approvedMinutes)
+      ) {
+        payload.approvedMinutes = approvedMinutes;
+      }
+      const res = await fetch(`/api/v1/attendance/requests/${item.id}/review`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ decision, decisionNote }),
+        body: JSON.stringify(payload),
       });
       const body = (await res.json().catch(() => ({}))) as {
         error?: { message?: string };
@@ -86,8 +147,8 @@ export function AttendanceReviewClient(props: {
       }
       setNotice(
         decision === "APPROVE"
-          ? "Request approved. The original punch event was kept intact."
-          : "Request declined. The original punch event was kept intact.",
+          ? "Request approved and daily hours recalculated. Original events were kept intact."
+          : "Request declined. Original events were kept intact.",
       );
       router.refresh();
     } finally {
@@ -99,12 +160,11 @@ export function AttendanceReviewClient(props: {
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-          Attendance reviews
+          Attendance reviews & daily hours
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Review missed punches and uncertain location readings for your team.
-          Your decision is logged separately so original punch events stay
-          unchanged.
+          Approve missed punches, break fixes, location checks, and overtime.
+          Every adjustment is logged separately so original events stay untouched.
         </p>
       </div>
 
@@ -122,7 +182,7 @@ export function AttendanceReviewClient(props: {
         </div>
       )}
 
-      <div className="flex gap-2 border-b border-slate-200">
+      <div className="flex flex-wrap gap-2 border-b border-slate-200">
         <button
           type="button"
           onClick={() => setTab("queue")}
@@ -136,6 +196,17 @@ export function AttendanceReviewClient(props: {
         </button>
         <button
           type="button"
+          onClick={() => setTab("daily")}
+          className={`border-b-2 px-3 py-2 text-sm font-medium ${
+            tab === "daily"
+              ? "border-[var(--accent)] text-[var(--accent)]"
+              : "border-transparent text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          Daily hours ({props.dailyRecords.length})
+        </button>
+        <button
+          type="button"
           onClick={() => setTab("history")}
           className={`border-b-2 px-3 py-2 text-sm font-medium ${
             tab === "history"
@@ -143,10 +214,11 @@ export function AttendanceReviewClient(props: {
               : "border-transparent text-slate-600 hover:text-slate-900"
           }`}
         >
-          Team punch history ({props.history.length})
+          Punch log ({props.history.length})
         </button>
       </div>
 
+      {/* TAB: Review queue */}
       {tab === "queue" && (
         <div className="space-y-3">
           {props.requests.length === 0 ? (
@@ -170,6 +242,9 @@ export function AttendanceReviewClient(props: {
                     <p className="text-xs text-slate-600">
                       {REQUEST_LABELS[r.requestType] ?? r.requestType} · Work
                       date {r.workDate}
+                      {r.requestedMinutes !== null
+                        ? ` · Requested ${formatDurationMinutes(r.requestedMinutes)}`
+                        : ""}
                     </p>
                   </div>
                   <span
@@ -214,6 +289,28 @@ export function AttendanceReviewClient(props: {
 
                 {r.status === "PENDING" ? (
                   <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                    {(r.requestType === "BREAK_CORRECTION" ||
+                      r.requestType === "OVERTIME_APPROVAL") && (
+                      <input
+                        type="number"
+                        min={0}
+                        max={720}
+                        placeholder="Approved mins"
+                        value={
+                          minutes[r.id] ??
+                          (r.requestedMinutes !== null
+                            ? String(r.requestedMinutes)
+                            : "")
+                        }
+                        onChange={(e) =>
+                          setMinutes((prev) => ({
+                            ...prev,
+                            [r.id]: e.target.value,
+                          }))
+                        }
+                        className="w-32 rounded-md border border-slate-300 px-2.5 py-1.5 text-xs"
+                      />
+                    )}
                     <input
                       type="text"
                       placeholder="Reason for decision (required)"
@@ -226,7 +323,7 @@ export function AttendanceReviewClient(props: {
                     <button
                       type="button"
                       disabled={busyId === r.id}
-                      onClick={() => void handleDecision(r.id, "APPROVE")}
+                      onClick={() => void handleDecision(r, "APPROVE")}
                       className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-800 disabled:opacity-50"
                     >
                       Approve
@@ -234,7 +331,7 @@ export function AttendanceReviewClient(props: {
                     <button
                       type="button"
                       disabled={busyId === r.id}
-                      onClick={() => void handleDecision(r.id, "REJECT")}
+                      onClick={() => void handleDecision(r, "REJECT")}
                       className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                     >
                       Decline
@@ -255,6 +352,94 @@ export function AttendanceReviewClient(props: {
         </div>
       )}
 
+      {/* TAB: Daily hours & exceptions */}
+      {tab === "daily" && (
+        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+          <table className="min-w-full divide-y divide-slate-200 text-xs">
+            <thead className="bg-slate-50">
+              <tr>
+                <th className="px-3 py-2 text-left font-semibold text-slate-700">
+                  Staff / Date
+                </th>
+                <th className="px-3 py-2 text-left font-semibold text-slate-700">
+                  Presence
+                </th>
+                <th className="px-3 py-2 text-left font-semibold text-slate-700">
+                  Break deducted
+                </th>
+                <th className="px-3 py-2 text-left font-semibold text-slate-700">
+                  Net work
+                </th>
+                <th className="px-3 py-2 text-left font-semibold text-slate-700">
+                  OT (pot. / appr.)
+                </th>
+                <th className="px-3 py-2 text-left font-semibold text-slate-700">
+                  Status / Flags
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {props.dailyRecords.map((d) => (
+                <tr key={d.id}>
+                  <td className="px-3 py-2">
+                    <p className="font-medium text-slate-900">
+                      {d.employee.fullName}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      {d.workDate} · {d.workplace.name}
+                      {d.crossesMidnight ? " · Overnight" : ""}
+                    </p>
+                  </td>
+                  <td className="px-3 py-2 text-slate-700">
+                    {d.isIncomplete
+                      ? "Incomplete"
+                      : formatDurationMinutes(d.presenceMinutes)}
+                  </td>
+                  <td className="px-3 py-2 text-slate-700">
+                    {d.isIncomplete
+                      ? "—"
+                      : `${formatDurationMinutes(d.deductedBreakMinutes)} (${BREAK_LABELS[d.breakHandlingMode] ?? d.breakHandlingMode})`}
+                  </td>
+                  <td className="px-3 py-2 font-semibold text-teal-800">
+                    {d.isIncomplete
+                      ? "—"
+                      : formatDurationMinutes(d.netWorkingMinutes)}
+                  </td>
+                  <td className="px-3 py-2 text-slate-700">
+                    {formatDurationMinutes(d.potentialOvertimeMinutes)} /{" "}
+                    <span className="font-semibold text-emerald-700">
+                      {formatDurationMinutes(d.approvedOvertimeMinutes)}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        d.status === "FINAL"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-amber-100 text-amber-900"
+                      }`}
+                    >
+                      {d.status}
+                    </span>
+                    {d.exceptionReasons.length > 0 && (
+                      <p className="mt-1 text-[11px] text-slate-600">
+                        {d.exceptionReasons.join(" · ")}
+                      </p>
+                    )}
+                    {d.adjustmentCount > 0 && (
+                      <p className="mt-0.5 text-[10px] text-teal-700">
+                        {d.adjustmentCount} approved adjustment(s)
+                      </p>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* TAB: Raw Punch Log */}
       {tab === "history" && (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
           <table className="min-w-full divide-y divide-slate-200 text-xs">

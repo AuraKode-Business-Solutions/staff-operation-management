@@ -35,6 +35,7 @@ import { getAuth } from "../src/server/auth";
 import { withTenantContext } from "../src/server/tenant";
 import { STARTER_TEMPLATES } from "../src/modules/templates/catalog";
 import type { ActorScope } from "../src/modules/auth/permissions";
+import { seedPhase6DemoScenarios } from "./seed-demo-phase6";
 
 if (process.env.NODE_ENV === "production") {
   throw new Error("Refusing to run demo seed when NODE_ENV=production.");
@@ -896,6 +897,18 @@ async function main() {
           },
         });
       }
+    });
+
+    // Seed repeatable Phase 6 break, grace, overnight, unfinished break, and OT scenarios
+    await seedPhase6DemoScenarios(prisma, {
+      orgId: org1.id,
+      roasteryId: roastery.id,
+      ownerUserId: userIds.owner!,
+      empAnanyaId: empAnanya.id,
+      empVikramId: empVikram.id,
+      empKabirId: empKabir.id,
+      todayIso,
+      barDeptId: barDept.id,
     });
 
     // --- Organization 2: Brightleaf Retail Studio (for org switcher & separation) ---

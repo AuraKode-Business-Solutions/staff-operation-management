@@ -190,6 +190,28 @@ enum AttendanceRequestType {
   MISSED_CLOCK_OUT
   LOCATION_REVIEW
   UNSCHEDULED_PUNCH
+  BREAK_CORRECTION
+  OVERTIME_APPROVAL
+}
+
+enum BreakEventType {
+  BREAK_START
+  BREAK_END
+}
+
+enum AdjustmentType {
+  CLOCK_IN_TIME
+  CLOCK_OUT_TIME
+  BREAK_MINUTES_OVERRIDE
+  CLOSE_UNFINISHED_BREAK
+  OVERTIME_APPROVAL
+}
+
+enum DailyRecordStatus {
+  OPEN
+  FINAL
+  INCOMPLETE
+  NEEDS_REVIEW
 }
 
 enum AttendanceRequestStatus {
@@ -231,6 +253,9 @@ model Organization {
   attendanceSessions  AttendanceSession[]
   attendancePunches   AttendancePunchEvent[]
   attendanceReviews   AttendanceReviewRequest[]
+  attendanceBreaks    AttendanceBreakEvent[]
+  attendanceAdjusts   AttendanceAdjustment[]
+  dailyRecords        AttendanceDailyRecord[]
   auditEvents         SystemAuditEvent[]
 
   @@map("organizations")
@@ -284,6 +309,7 @@ model Workplace {
   scheduledPunches    AttendancePunchEvent[]    @relation("PunchScheduledWorkplace")
   matchedPunches      AttendancePunchEvent[]    @relation("PunchMatchedWorkplace")
   attendanceReviews   AttendanceReviewRequest[]
+  dailyRecords        AttendanceDailyRecord[]
 
   @@unique([organizationId, id], map: "workplaces_org_id_id_key")
   @@unique([organizationId, code], map: "workplaces_org_id_code_key")
@@ -334,6 +360,7 @@ model UserAccount {
   reviewedSwaps           ShiftSwapRequest[]           @relation("SwapReviewer")
   notifications           Notification[]
   reviewedAttendanceReqs  AttendanceReviewRequest[]    @relation("AttendanceReviewer")
+  approvedAdjustments     AttendanceAdjustment[]       @relation("AdjustmentApprover")
 
   @@map("user_accounts")
 }
@@ -450,6 +477,9 @@ model Employee {
   attendanceSessions  AttendanceSession[]
   attendancePunches   AttendancePunchEvent[]
   attendanceReviews   AttendanceReviewRequest[]
+  attendanceBreaks    AttendanceBreakEvent[]
+  attendanceAdjusts   AttendanceAdjustment[]
+  dailyRecords        AttendanceDailyRecord[]
 
   @@unique([organizationId, id], map: "employees_org_id_id_key")
   @@unique([organizationId, employeeCode], map: "employees_org_id_code_key")
@@ -779,6 +809,7 @@ model ShiftAssignmentRevision {
   policyVersion  PolicyVersion? @relation(fields: [policyVersionId], references: [id], onDelete: SetNull)
   attendanceSessions AttendanceSession[]
   attendancePunches  AttendancePunchEvent[]
+  dailyRecords       AttendanceDailyRecord[]
 
   @@unique([organizationId, id], map: "shift_assignment_revs_org_id_id_key")
   @@index([organizationId, employeeId, workDate], map: "shift_assignment_revs_org_emp_date_idx")
@@ -867,6 +898,9 @@ model AttendanceSession {
   shiftRevision ShiftAssignmentRevision?  @relation(fields: [organizationId, shiftAssignmentRevisionId], references: [organizationId, id], onDelete: Restrict)
   punches       AttendancePunchEvent[]
   reviews       AttendanceReviewRequest[]
+  breakEvents   AttendanceBreakEvent[]
+  adjustments   AttendanceAdjustment[]
+  dailyRecord   AttendanceDailyRecord?
 
   @@unique([organizationId, id], map: "attendance_sessions_org_id_id_key")
   @@index([organizationId, employeeId, workDate(sort: Desc)], map: "attendance_sessions_org_emp_date_idx")
@@ -929,6 +963,7 @@ model AttendanceReviewRequest {
   workDate         DateTime                @map("work_date") @db.Date
   requestType      AttendanceRequestType   @map("request_type")
   requestedTimeUtc DateTime?               @map("requested_time_utc") @db.Timestamptz(3)
+  requestedMinutes Int?                    @map("requested_minutes")
   employeeNote     String                  @map("employee_note")
   status           AttendanceRequestStatus @default(PENDING)
   reviewedByUserId String?                 @map("reviewed_by_user_id") @db.Uuid
@@ -943,8 +978,114 @@ model AttendanceReviewRequest {
   session      AttendanceSession?    @relation(fields: [organizationId, sessionId], references: [organizationId, id], onDelete: Restrict)
   punchEvent   AttendancePunchEvent? @relation(fields: [organizationId, punchEventId], references: [organizationId, id], onDelete: Restrict)
   reviewedBy   UserAccount?          @relation("AttendanceReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  adjustments  AttendanceAdjustment[]
 
   @@index([organizationId, status, workplaceId], map: "attendance_review_reqs_org_status_wp_idx")
   @@index([organizationId, employeeId, createdAt(sort: Desc)], map: "attendance_review_reqs_org_emp_idx")
   @@map("attendance_review_requests")
+}
+
+/// Append-only actual break start/end punch events (Phase 6).
+model AttendanceBreakEvent {
+  id                    String         @id @default(uuid()) @db.Uuid
+  organizationId        String         @map("organization_id") @db.Uuid
+  sessionId             String         @map("session_id") @db.Uuid
+  employeeId            String         @map("employee_id") @db.Uuid
+  clientEventId         String         @map("client_event_id")
+  eventType             BreakEventType @map("event_type")
+  occurredAt            DateTime       @map("occurred_at") @db.Timestamptz(3)
+  workDate              DateTime       @map("work_date") @db.Date
+  timezone              String
+  note                  String?
+  isCorrection          Boolean        @default(false) @map("is_correction")
+  sourceReviewRequestId String?        @map("source_review_request_id") @db.Uuid
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  session      AttendanceSession @relation(fields: [organizationId, sessionId], references: [organizationId, id], onDelete: Cascade)
+  employee     Employee          @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id], map: "attendance_break_events_org_id_id_key")
+  @@unique([organizationId, employeeId, clientEventId], map: "attendance_break_events_org_emp_client_key")
+  @@index([organizationId, sessionId, occurredAt], map: "attendance_break_events_org_session_ts_idx")
+  @@map("attendance_break_events")
+}
+
+/// Append-only approved adjustments for missed punches, break fixes, and overtime (Phase 6).
+model AttendanceAdjustment {
+  id               String         @id @default(uuid()) @db.Uuid
+  organizationId   String         @map("organization_id") @db.Uuid
+  sessionId        String         @map("session_id") @db.Uuid
+  employeeId       String         @map("employee_id") @db.Uuid
+  workDate         DateTime       @map("work_date") @db.Date
+  reviewRequestId  String?        @map("review_request_id") @db.Uuid
+  adjustmentType   AdjustmentType @map("adjustment_type")
+  effectiveTimeUtc DateTime?      @map("effective_time_utc") @db.Timestamptz(3)
+  overrideMinutes  Int?           @map("override_minutes")
+  reason           String
+  approvedByUserId String         @map("approved_by_user_id") @db.Uuid
+  approvedAt       DateTime       @default(now()) @map("approved_at") @db.Timestamptz(3)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization  Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  session       AttendanceSession        @relation(fields: [organizationId, sessionId], references: [organizationId, id], onDelete: Cascade)
+  employee      Employee                 @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+  reviewRequest AttendanceReviewRequest? @relation(fields: [reviewRequestId], references: [id], onDelete: SetNull)
+  approvedBy    UserAccount              @relation("AdjustmentApprover", fields: [approvedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, sessionId, approvedAt], map: "attendance_adjustments_org_session_idx")
+  @@map("attendance_adjustments")
+}
+
+/// Deterministically derived daily hours, flags, overtime, and payable time inputs (Phase 6).
+model AttendanceDailyRecord {
+  id                        String            @id @default(uuid()) @db.Uuid
+  organizationId            String            @map("organization_id") @db.Uuid
+  sessionId                 String            @map("session_id") @db.Uuid
+  employeeId                String            @map("employee_id") @db.Uuid
+  workplaceId               String            @map("workplace_id") @db.Uuid
+  workDate                  DateTime          @map("work_date") @db.Date
+  timezone                  String
+  shiftAssignmentRevisionId String?           @map("shift_assignment_revision_id") @db.Uuid
+  policyVersionId           String?           @map("policy_version_id") @db.Uuid
+  breakHandlingMode         String            @map("break_handling_mode")
+  effectiveClockInAt        DateTime?         @map("effective_clock_in_at") @db.Timestamptz(3)
+  effectiveClockOutAt       DateTime?         @map("effective_clock_out_at") @db.Timestamptz(3)
+  presenceMinutes           Int               @default(0) @map("presence_minutes")
+  actualBreakMinutes        Int               @default(0) @map("actual_break_minutes")
+  fixedBreakMinutes         Int               @default(0) @map("fixed_break_minutes")
+  deductedBreakMinutes      Int               @default(0) @map("deducted_break_minutes")
+  netWorkingMinutes         Int               @default(0) @map("net_working_minutes")
+  gracePeriodMinutes        Int               @default(10) @map("grace_period_minutes")
+  earlyGraceMinutes         Int               @default(10) @map("early_grace_minutes")
+  isLate                    Boolean           @default(false) @map("is_late")
+  lateMinutes               Int               @default(0) @map("late_minutes")
+  isEarlyDeparture          Boolean           @default(false) @map("is_early_departure")
+  earlyDepartureMinutes     Int               @default(0) @map("early_departure_minutes")
+  minimumFullDayMinutes     Int               @default(480) @map("minimum_full_day_minutes")
+  isMinimumHoursShort       Boolean           @default(false) @map("is_minimum_hours_short")
+  overtimeThresholdMinutes  Int               @default(480) @map("overtime_threshold_minutes")
+  potentialOvertimeMinutes  Int               @default(0) @map("potential_overtime_minutes")
+  approvedOvertimeMinutes   Int               @default(0) @map("approved_overtime_minutes")
+  hasUnclosedBreak          Boolean           @default(false) @map("has_unclosed_break")
+  isIncomplete              Boolean           @default(false) @map("is_incomplete")
+  status                    DailyRecordStatus @default(OPEN)
+  exceptionReasons          Json              @default("[]") @map("exception_reasons")
+  trace                     Json              @default("{}")
+  payableRegularMinutes     Int               @default(0) @map("payable_regular_minutes")
+  payableOvertimeMinutes    Int               @default(0) @map("payable_overtime_minutes")
+  recalculatedAt            DateTime          @default(now()) @map("recalculated_at") @db.Timestamptz(3)
+  createdAt                 DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                 DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization  Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  session       AttendanceSession        @relation(fields: [organizationId, sessionId], references: [organizationId, id], onDelete: Cascade)
+  employee      Employee                 @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+  workplace     Workplace                @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+  shiftRevision ShiftAssignmentRevision? @relation(fields: [organizationId, shiftAssignmentRevisionId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, sessionId], map: "attendance_daily_records_org_session_key")
+  @@index([organizationId, employeeId, workDate(sort: Desc)], map: "attendance_daily_records_org_emp_date_idx")
+  @@index([organizationId, workplaceId, status, workDate(sort: Desc)], map: "attendance_daily_records_org_wp_status_idx")
+  @@map("attendance_daily_records")
 }
