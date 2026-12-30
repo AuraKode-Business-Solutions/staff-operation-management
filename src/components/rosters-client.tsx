@@ -125,12 +125,12 @@ const SHIFT_TYPE_LABELS: Record<ShiftType, string> = {
 };
 
 const COLOR_BADGE: Record<string, string> = {
-  teal: "bg-teal-50 text-teal-800 border-teal-200",
-  blue: "bg-blue-50 text-blue-800 border-blue-200",
-  amber: "bg-amber-50 text-amber-800 border-amber-200",
-  violet: "bg-violet-50 text-violet-800 border-violet-200",
-  rose: "bg-rose-50 text-rose-800 border-rose-200",
-  slate: "bg-slate-100 text-slate-800 border-slate-300",
+  teal: "bg-[var(--surface)] text-[var(--color-teal-ink)] border-[var(--border)] border-l-[3px] border-l-[var(--accent)]",
+  blue: "bg-[var(--surface)] text-[var(--info-text)] border-[var(--border)] border-l-[3px] border-l-[var(--color-info-dot)]",
+  amber: "bg-[var(--surface)] text-[var(--warn-text)] border-[var(--border)] border-l-[3px] border-l-[var(--color-warn-dot)]",
+  violet: "bg-[var(--surface)] text-[#3C2A6E] border-[var(--border)] border-l-[3px] border-l-[#5E489C]",
+  rose: "bg-[var(--surface)] text-[var(--err-text)] border-[var(--border)] border-l-[3px] border-l-[var(--color-err-dot)]",
+  slate: "bg-[var(--surface)] text-[var(--text-primary)] border-[var(--border)] border-l-[3px] border-l-[var(--border-strong)]",
 };
 
 function isoOnly(v: string | Date): string {
@@ -740,7 +740,7 @@ export function RostersClient(props: {
         <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:flex-nowrap">
           <a
             href="/help#managers"
-            className="inline-flex min-h-[38px] items-center whitespace-nowrap rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-[38px] items-center whitespace-nowrap rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] sm:hidden"
           >
             How to use
           </a>
@@ -984,27 +984,50 @@ export function RostersClient(props: {
                 )}
               </div>
 
-              {/* Conflicts & Warnings Panel */}
+              {/* Conflicts & Warnings Panel — errors prominent, large warning lists collapsible so the week grid stays front and center */}
               {conflicts.length > 0 && (
-                <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-4">
-                  <p className="text-sm font-semibold text-slate-900">
-                    Schedule review before publishing
-                  </p>
-                  <ul className="space-y-1 text-xs">
-                    {conflicts.map((c, idx) => (
-                      <li
-                        key={`${c.code}-${idx}`}
-                        className={
-                          c.severity === "ERROR"
-                            ? "font-medium text-red-800"
-                            : "text-amber-900"
-                        }
-                      >
-                        {c.severity === "ERROR" ? "⛔ Must fix: " : "⚠️ Notice: "}
-                        {c.message}
-                      </li>
+                <div
+                  className={`rounded-[var(--radius-panel)] border px-4 py-3 ${
+                    errorConflicts.length > 0
+                      ? "border-[var(--color-err-border)] bg-[var(--err-bg)]"
+                      : "border-[var(--color-warn-border)] bg-[var(--warn-bg)]"
+                  }`}
+                >
+                  {errorConflicts.length > 0 && (
+                    <div className="space-y-1">
+                      <p className="text-xs font-semibold text-[var(--err-text)]">
+                        {errorConflicts.length} must-fix issue
+                        {errorConflicts.length === 1 ? "" : "s"} before publishing
+                      </p>
+                      <ul className="space-y-1 text-xs text-[var(--err-text)]">
+                        {errorConflicts.map((c, idx) => (
+                          <li key={`${c.code}-err-${idx}`} className="font-medium">
+                            • {c.message}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {warningConflicts.length > 0 &&
+                    (warningConflicts.length > 3 ? (
+                      <details className={errorConflicts.length > 0 ? "mt-2 pt-2 border-t border-[var(--color-warn-border)]" : ""}>
+                        <summary className="cursor-pointer text-xs font-semibold text-[var(--warn-text)] tnum">
+                          {warningConflicts.length} coverage notices before publishing — click to expand
+                        </summary>
+                        <ul className="mt-2 grid gap-1 text-xs text-[var(--warn-text)] sm:grid-cols-2">
+                          {warningConflicts.map((c, idx) => (
+                            <li key={`${c.code}-warn-${idx}`}>• {c.message}</li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : (
+                      <ul className={`space-y-1 text-xs text-[var(--warn-text)] ${errorConflicts.length > 0 ? "mt-2 pt-2 border-t border-[var(--color-warn-border)]" : ""}`}>
+                        {warningConflicts.map((c, idx) => (
+                          <li key={`${c.code}-warn-${idx}`}>• {c.message}</li>
+                        ))}
+                      </ul>
                     ))}
-                  </ul>
                 </div>
               )}
 
@@ -1221,29 +1244,48 @@ export function RostersClient(props: {
                 </form>
               )}
 
-              {/* Desktop Schedule Grid */}
-              <div className="hidden overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm md:block">
+              {/* Desktop & Tablet Editorial Schedule Matrix */}
+              <div className="hidden overflow-x-auto editorial-scroll rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] md:block">
                 {detailLoading ? (
-                  <p className="p-6 text-sm text-slate-500">Loading schedule…</p>
+                  <p className="p-6 text-sm text-[var(--text-muted)]">Loading schedule…</p>
                 ) : (
-                  <table className="min-w-full divide-y divide-slate-200 text-xs">
-                    <thead className="bg-slate-50">
+                  <table className="min-w-full border-collapse text-xs">
+                    <thead className="bg-[var(--surface-low)] border-b border-[var(--border)]">
                       <tr>
-                        <th className="sticky left-0 z-10 bg-slate-50 px-3 py-2.5 text-left font-semibold text-slate-700">
+                        <th className="sticky left-0 z-10 min-w-[168px] bg-[var(--surface-low)] border-r border-[var(--border)] px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
                           Team member
                         </th>
                         {dates.map((d) => {
                           const hol = holidayMap.get(d);
+                          const dayCov = coverage.filter((c) => c.workDate === d);
+                          const filled = dayCov.reduce((acc, c) => acc + c.assignedCount, 0);
+                          const needed = dayCov.reduce((acc, c) => acc + c.requiredCount, 0);
+                          const hasGap = needed > 0 && filled < needed;
                           return (
                             <th
                               key={d}
-                              className={`min-w-[120px] px-2 py-2.5 text-left font-medium ${
-                                hol ? "bg-rose-50 text-rose-800" : "text-slate-700"
+                              className={`min-w-[132px] border-r last:border-r-0 border-[var(--border)] px-2.5 py-2.5 text-left align-top ${
+                                hol ? "bg-[var(--err-bg)]/60" : ""
                               }`}
                             >
-                              <div>{formatShortDate(d)}</div>
+                              <div className="flex items-center justify-between gap-1">
+                                <span className={`font-semibold tnum ${hol ? "text-[var(--err-text)]" : "text-[var(--text-primary)]"}`}>
+                                  {formatShortDate(d)}
+                                </span>
+                                {needed > 0 && (
+                                  <span
+                                    className={`rounded-[4px] px-1.5 py-0.5 text-[10px] font-semibold tnum ${
+                                      hasGap
+                                        ? "bg-[var(--warn-bg)] text-[var(--warn-text)]"
+                                        : "bg-[var(--ok-bg)] text-[var(--ok-text)]"
+                                    }`}
+                                  >
+                                    {filled}/{needed}
+                                  </span>
+                                )}
+                              </div>
                               {hol && (
-                                <div className="truncate text-[10px] font-semibold text-rose-700">
+                                <div className="mt-0.5 truncate text-[10px] font-semibold text-[var(--err-text)]">
                                   Holiday: {hol.name}
                                 </div>
                               )}
@@ -1252,26 +1294,34 @@ export function RostersClient(props: {
                         })}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-[var(--border)]">
                       {branchEmployees.map((emp) => (
-                        <tr key={emp.id}>
-                          <td className="sticky left-0 z-10 bg-white px-3 py-2 font-medium text-slate-900">
-                            {emp.fullName}
-                            <div className="text-[10px] font-normal text-slate-500">
+                        <tr key={emp.id} className="hover:bg-[var(--surface-low)]/60 transition-colors">
+                          <td className="sticky left-0 z-10 bg-[var(--surface)] border-r border-[var(--border)] px-4 py-3 align-top">
+                            <p className="font-semibold text-[var(--text-primary)] truncate">
+                              {emp.fullName}
+                            </p>
+                            <p className="font-mono text-[10px] text-[var(--text-muted)]">
                               {emp.employeeCode}
-                            </div>
+                            </p>
                           </td>
                           {dates.map((d) => {
                             const cells =
                               assignmentsByEmpDate.get(`${emp.id}::${d}`) ?? [];
+                            const hol = holidayMap.get(d);
                             return (
-                              <td key={d} className="align-top px-2 py-2">
-                                <div className="space-y-1">
+                              <td
+                                key={d}
+                                className={`align-top border-r last:border-r-0 border-[var(--border)] px-2 py-2 ${
+                                  hol ? "bg-[var(--err-bg)]/25" : ""
+                                }`}
+                              >
+                                <div className="space-y-1.5">
                                   {cells.map((a) =>
                                     a.kind === "WEEKLY_OFF" ? (
                                       <div
                                         key={a.id}
-                                        className="flex items-center justify-between rounded border border-slate-200 bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600"
+                                        className="flex items-center justify-between rounded-[var(--radius-control)] border border-dashed border-[var(--border-strong)] bg-[var(--surface-subtle)] px-2 py-1.5 text-[11px] font-medium text-[var(--text-muted)]"
                                       >
                                         <span>Day off</span>
                                         {props.canWrite && props.shiftsEnabled && (
@@ -1281,7 +1331,7 @@ export function RostersClient(props: {
                                             onClick={() =>
                                               void handleRemoveAssignment(a.id)
                                             }
-                                            className="ml-1 text-slate-400 hover:text-red-600"
+                                            className="ml-1 text-[var(--text-muted)] hover:text-[var(--err-text)]"
                                           >
                                             ×
                                           </button>
@@ -1290,7 +1340,7 @@ export function RostersClient(props: {
                                     ) : (
                                       <div
                                         key={a.id}
-                                        className={`rounded border px-2 py-1 text-[11px] ${
+                                        className={`rounded-[var(--radius-control)] border px-2 py-1.5 text-[11px] ${
                                           COLOR_BADGE[
                                             templates.find(
                                               (t) => t.id === a.shiftTemplateId,
@@ -1309,15 +1359,15 @@ export function RostersClient(props: {
                                               onClick={() =>
                                                 void handleRemoveAssignment(a.id)
                                               }
-                                              className="opacity-60 hover:text-red-700 hover:opacity-100"
+                                              className="opacity-50 hover:text-[var(--err-text)] hover:opacity-100"
                                             >
                                               ×
                                             </button>
                                           )}
                                         </div>
-                                        <div>
+                                        <div className="mt-0.5 text-[11px] font-medium text-[var(--text-secondary)] tnum">
                                           {a.startTimeLocal}–{a.endTimeLocal}
-                                          {a.crossesMidnight ? " (+1d)" : ""}
+                                          {a.crossesMidnight ? " +1d" : ""}
                                         </div>
                                       </div>
                                     ),
@@ -1333,46 +1383,63 @@ export function RostersClient(props: {
                 )}
               </div>
 
-              {/* Mobile Schedule Cards */}
+              {/* Mobile Day-by-Day Editorial Schedule */}
               <div className="space-y-3 md:hidden">
                 {dates.map((d) => {
                   const dayItems = assignments.filter((a) => a.workDate === d);
                   const hol = holidayMap.get(d);
+                  const dayCov = coverage.filter((c) => c.workDate === d);
+                  const filled = dayCov.reduce((acc, c) => acc + c.assignedCount, 0);
+                  const needed = dayCov.reduce((acc, c) => acc + c.requiredCount, 0);
+                  const hasGap = needed > 0 && filled < needed;
                   return (
                     <div
                       key={d}
-                      className="rounded-lg border border-slate-200 bg-white p-3"
+                      className="rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] overflow-hidden"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-semibold text-slate-900">
+                      <div className={`flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-[var(--border)] ${hol ? "bg-[var(--err-bg)]/60" : "bg-[var(--surface-low)]"}`}>
+                        <span className="text-[13px] font-semibold text-[var(--text-primary)] tnum">
                           {formatShortDate(d)}
                         </span>
-                        {hol && (
-                          <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-medium text-rose-800">
-                            {hol.name}
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5">
+                          {hol && (
+                            <span className="rounded-[var(--radius-control)] border border-[var(--color-err-border)] bg-[var(--err-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--err-text)]">
+                              {hol.name}
+                            </span>
+                          )}
+                          {needed > 0 && (
+                            <span
+                              className={`rounded-[var(--radius-control)] px-1.5 py-0.5 text-[10px] font-semibold tnum ${
+                                hasGap
+                                  ? "bg-[var(--warn-bg)] text-[var(--warn-text)]"
+                                  : "bg-[var(--ok-bg)] text-[var(--ok-text)]"
+                              }`}
+                            >
+                              {filled}/{needed} staffed
+                            </span>
+                          )}
+                        </div>
                       </div>
                       {dayItems.length === 0 ? (
-                        <p className="mt-1 text-xs text-slate-500">
+                        <p className="px-3.5 py-2.5 text-xs text-[var(--text-muted)]">
                           No assignments yet
                         </p>
                       ) : (
-                        <ul className="mt-2 space-y-1.5 text-xs">
+                        <ul className="divide-y divide-[var(--border)] text-xs">
                           {dayItems.map((a) => (
                             <li
                               key={a.id}
-                              className="flex items-center justify-between rounded bg-slate-50 px-2.5 py-1.5"
+                              className="flex items-center justify-between gap-2 px-3.5 py-2.5"
                             >
-                              <div>
-                                <span className="font-medium text-slate-900">
+                              <div className="min-w-0">
+                                <p className="font-semibold text-[var(--text-primary)] truncate">
                                   {a.employee.fullName}
-                                </span>
-                                <span className="ml-1.5 text-slate-600">
+                                </p>
+                                <p className="text-[11px] text-[var(--text-secondary)] tnum">
                                   {a.kind === "WEEKLY_OFF"
                                     ? "Day off"
-                                    : `${a.shiftName} (${a.startTimeLocal}–${a.endTimeLocal}${a.crossesMidnight ? " +1d" : ""})`}
-                                </span>
+                                    : `${a.shiftName} · ${a.startTimeLocal}–${a.endTimeLocal}${a.crossesMidnight ? " +1d" : ""}`}
+                                </p>
                               </div>
                               {props.canWrite && props.shiftsEnabled && (
                                 <button
@@ -1380,7 +1447,7 @@ export function RostersClient(props: {
                                   onClick={() =>
                                     void handleRemoveAssignment(a.id)
                                   }
-                                  className="text-slate-400 hover:text-red-600"
+                                  className="shrink-0 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--err-text)]"
                                 >
                                   Remove
                                 </button>

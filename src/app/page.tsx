@@ -51,35 +51,35 @@ export default async function HomePage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-4xl flex-col justify-center px-4 py-12 sm:px-6">
       <header className="space-y-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-primary text-sm font-bold text-white">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent)] text-xs font-bold text-white">
             SO
           </div>
-          <span className="text-sm font-semibold text-slate-700">
+          <span className="text-sm font-semibold text-[var(--text-primary)] tracking-[-0.01em]">
             Staff Operations
           </span>
         </div>
 
-        <h1 className="max-w-2xl text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+        <h1 className="max-w-2xl text-3xl font-semibold tracking-[-0.03em] text-[var(--text-primary)] sm:text-4xl">
           Simple schedules, attendance, leave, and kiosks for your team.
         </h1>
-        <p className="max-w-2xl text-base text-slate-600">
+        <p className="max-w-2xl text-[15px] leading-relaxed text-[var(--text-secondary)]">
           Set up branches, publish weekly shifts, let staff clock in from their
           phone or a shared tablet, and review leave with live team coverage.
         </p>
 
-        <div className="flex flex-wrap gap-3 pt-2">
+        <div className="flex flex-wrap gap-2.5 pt-2">
           {signedIn ? (
             <>
               <Link
                 href="/home"
-                className="inline-flex min-h-[46px] items-center rounded-lg bg-brand-primary px-5 py-2.5 text-sm font-semibold text-white hover:opacity-95"
+                className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--accent-hover)] transition-colors"
               >
                 Open Home
               </Link>
               <Link
                 href="/help"
-                className="inline-flex min-h-[46px] items-center rounded-lg border border-outline-soft bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-surface-container"
+                className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-5 py-2.5 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors"
               >
                 How to use
               </Link>
@@ -88,13 +88,13 @@ export default async function HomePage() {
             <>
               <Link
                 href="/sign-in"
-                className="inline-flex min-h-[46px] items-center rounded-lg bg-brand-primary px-5 py-2.5 text-sm font-semibold text-white hover:opacity-95"
+                className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--accent-hover)] transition-colors"
               >
                 Sign in
               </Link>
               <Link
                 href="/sign-up"
-                className="inline-flex min-h-[46px] items-center rounded-lg border border-outline-soft bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-surface-container"
+                className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-5 py-2.5 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors"
               >
                 Create account
               </Link>
@@ -103,7 +103,7 @@ export default async function HomePage() {
         </div>
       </header>
 
-      <details className="mt-12 rounded-xl border border-outline-soft bg-white p-4 text-xs text-slate-600">
+      <details className="mt-12 rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] p-4 text-xs text-[var(--text-secondary)]">
         <summary className="flex cursor-pointer items-center justify-between gap-2 font-semibold text-slate-800">
           <span>System status &amp; troubleshooting details</span>
           <StatusBadge

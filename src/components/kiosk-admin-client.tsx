@@ -291,12 +291,15 @@ export function KioskAdminClient(props: {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border)] pb-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Kiosk & POS Setup
+          <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[var(--text-muted)]">
+            Shared devices &amp; integrations
+          </p>
+          <h1 className="mt-0.5 text-[24px] font-semibold tracking-[-0.025em] text-[var(--text-primary)] lg:text-[26px]">
+            Kiosk &amp; POS Setup
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
             Pair shared branch kiosks, manage staff PINs/badges, and test the sandbox POS adapter.
           </p>
         </div>
@@ -304,13 +307,13 @@ export function KioskAdminClient(props: {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/help#kiosk"
-            className="inline-flex min-h-[38px] items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-[38px] items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)]"
           >
             How to use
           </Link>
           <Link
             href="/kiosk"
-            className="rounded-lg bg-brand-primary px-4 py-2 text-sm font-semibold text-white hover:opacity-95"
+            className="inline-flex min-h-[38px] items-center rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--accent-hover)]"
           >
             Open kiosk screen
           </Link>
