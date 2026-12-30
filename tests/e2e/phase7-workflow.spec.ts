@@ -107,8 +107,8 @@ test("Phase 7 E2E: mobile portal & leave request -> manager approval with covera
           employeeId: emp.id,
         },
       })
-    ).json()) as { inviteUrl: string }
-  ).inviteUrl;
+    ).json()) as { acceptPath: string }
+  ).acceptPath;
 
   // Phone-sized employee context
   const empCtx = await browser.newContext({
@@ -130,7 +130,7 @@ test("Phase 7 E2E: mobile portal & leave request -> manager approval with covera
   // Open unified mobile Portal
   await empPage.goto("/portal");
   await expect(empPage.getByText("Hi, Neha")).toBeVisible();
-  await expect(empPage.getByText("5 days")).toBeVisible();
+  await expect(empPage.getByText("5 days").first()).toBeVisible();
   await expect(empPage.getByRole("link", { name: "Request leave" })).toBeVisible();
 
   // Request a half-day afternoon leave
@@ -146,8 +146,8 @@ test("Phase 7 E2E: mobile portal & leave request -> manager approval with covera
   // Owner reviews & approves in Approvals tab
   await ownerPage.goto("/leave");
   await ownerPage.getByRole("button", { name: /Approvals/ }).click();
-  await expect(ownerPage.getByText("Neha P7")).toBeVisible();
-  await expect(ownerPage.getByText("Branch coverage (Main Cafe)")).toBeVisible();
+  await expect(ownerPage.getByText("Neha P7").first()).toBeVisible();
+  await expect(ownerPage.getByText("Branch coverage (Main Cafe)").first()).toBeVisible();
   await ownerPage.getByRole("button", { name: "Approve" }).first().click();
   await expect(
     ownerPage.getByText("Leave approved and balance updated."),
@@ -155,7 +155,7 @@ test("Phase 7 E2E: mobile portal & leave request -> manager approval with covera
 
   // Employee checks balance updated to 4.5 days
   await empPage.goto("/leave");
-  await expect(empPage.getByText("4.5 days")).toBeVisible();
+  await expect(empPage.getByText("4.5 days").first()).toBeVisible();
 
   // Owner cancels & restores balance to 5 days
   await ownerPage.goto("/leave");
@@ -169,7 +169,7 @@ test("Phase 7 E2E: mobile portal & leave request -> manager approval with covera
   ).toBeVisible();
 
   await empPage.goto("/leave");
-  await expect(empPage.getByText("5 days")).toBeVisible();
+  await expect(empPage.getByText("5 days").first()).toBeVisible();
 
   await ownerCtx.close();
   await empCtx.close();
