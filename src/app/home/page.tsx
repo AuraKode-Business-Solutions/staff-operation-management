@@ -2,23 +2,29 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import {
+  OwnerDashboardClient,
+  type ApprovalDrawerItem,
+  type BranchCoverageRow,
+  type LiveShiftRow,
+  type UpcomingDayRow,
+} from "@/components/owner-dashboard-client";
+import {
   ActionLink,
   EditorialPanel,
-  PanelHeader,
   StatusTag,
 } from "@/components/editorial-ui";
 import {
   IconArrowRight,
   IconCalendar,
-  IconCheck,
   IconClock,
-  IconMapPin,
-  IconSliders,
   IconSun,
-  IconTablet,
   IconUsers,
 } from "@/components/icons";
 import { WideWorkspace, WorkspaceHeader } from "@/components/workspace-layout";
+import {
+  formatHalfDayLabel,
+  formatLeaveDays,
+} from "@/modules/leave/calculator";
 import { getCapabilityMap } from "@/modules/organizations/capabilities";
 import { getSessionContext } from "@/server/auth-context";
 import { getPrisma } from "@/server/db";
@@ -27,23 +33,27 @@ import { withTenantContext } from "@/server/tenant";
 export const dynamic = "force-dynamic";
 
 const REVIEW_TYPE_LABELS: Record<string, string> = {
-  MISSED_CLOCK_IN: "Missed clock-in",
-  MISSED_CLOCK_OUT: "Missed clock-out",
-  LOCATION_REVIEW: "Location check",
-  UNSCHEDULED_PUNCH: "Unscheduled punch",
-  BREAK_CORRECTION: "Break fix",
-  OVERTIME_APPROVAL: "Overtime approval",
+  MISSED_CLOCK_IN: "missed clock-in",
+  MISSED_CLOCK_OUT: "missed clock-out",
+  LOCATION_REVIEW: "location check",
+  UNSCHEDULED_PUNCH: "unscheduled punch",
+  BREAK_CORRECTION: "break fix",
+  OVERTIME_APPROVAL: "overtime request",
 };
 
-interface DecisionItem {
-  id: string;
-  kind: "attendance" | "leave";
-  title: string;
-  meta: string;
-  detail: string;
-  href: string;
-  cta: string;
-  urgent: boolean;
+const LEAVE_STATUS_LABELS: Record<string, string> = {
+  PENDING: "Awaiting approval",
+  APPROVED: "Approved",
+  REJECTED: "Declined",
+  WITHDRAWN: "Withdrawn",
+  CANCEL_REQUESTED: "Cancellation pending",
+  CANCELLED: "Cancelled",
+};
+
+function addDaysIso(baseIso: string, delta: number): string {
+  const d = new Date(`${baseIso}T00:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() + delta);
+  return d.toISOString().slice(0, 10);
 }
 
 export default async function RoleHomePage() {
@@ -59,20 +69,17 @@ export default async function RoleHomePage() {
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const todayDate = new Date(`${todayIso}T00:00:00.000Z`);
-  const readableDate = new Date(`${todayIso}T00:00:00.000Z`).toLocaleDateString(
-    "en-IN",
-    {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-      timeZone: "UTC",
-    },
-  );
+  const nextWeekDate = new Date(`${addDaysIso(todayIso, 6)}T00:00:00.000Z`);
+  const readableDate = todayDate.toLocaleDateString("en-IN", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 
-  const [capMap, data] = await Promise.all([
-    getCapabilityMap(prisma, organizationId),
-    withTenantContext(prisma, organizationId, async (tx) => {
+  const capMap = await getCapabilityMap(prisma, organizationId);
+  const payload = await withTenantContext(prisma, organizationId, async (tx) => {
       const wpFilter = isManager && workplaceId ? { workplaceId } : {};
       const empWpFilter =
         isManager && workplaceId ? { primaryWorkplaceId: workplaceId } : {};
@@ -81,15 +88,18 @@ export default async function RoleHomePage() {
         workplaces,
         staffCount,
         openSessionsToday,
-        scheduledToday,
-        approvedLeaveToday,
-        pendingAttendance,
-        pendingLeaves,
+        todayAssignments,
+        upcomingAssignments,
+        upcomingHolidays,
+        approvedLeavesWindow,
+        leaveRequests,
+        attendanceReviews,
         pendingInvites,
         publishedRosterCount,
         policyCount,
         kioskCount,
         openEmployeeSession,
+        ledgerAgg,
       ] = await Promise.all([
         tx.workplace.findMany({
           where: {
@@ -112,67 +122,132 @@ export default async function RoleHomePage() {
         tx.attendanceSession.findMany({
           where: {
             organizationId,
-            status: "OPEN",
             workDate: todayDate,
             ...wpFilter,
           },
-          select: { workplaceId: true },
+          select: {
+            id: true,
+            employeeId: true,
+            workplaceId: true,
+            status: true,
+            clockInAt: true,
+            employee: { select: { fullName: true, employeeCode: true } },
+            workplace: { select: { name: true } },
+            breakEvents: {
+              orderBy: { occurredAt: "desc" },
+              take: 1,
+              select: { id: true, eventType: true, occurredAt: true },
+            },
+          },
         }),
         tx.shiftAssignment.findMany({
           where: {
             organizationId,
             workDate: todayDate,
-            kind: "SHIFT",
             roster: { status: "PUBLISHED" },
             ...wpFilter,
           },
           select: {
+            id: true,
             employeeId: true,
             workplaceId: true,
+            kind: true,
+            shiftName: true,
+            startTimeLocal: true,
+            endTimeLocal: true,
+            crossesMidnight: true,
+            employee: { select: { fullName: true, employeeCode: true } },
+            workplace: { select: { name: true } },
           },
+        }),
+        tx.shiftAssignment.findMany({
+          where: {
+            organizationId,
+            workDate: { gte: todayDate, lte: nextWeekDate },
+            roster: { status: "PUBLISHED" },
+            ...wpFilter,
+          },
+          select: {
+            workDate: true,
+            workplaceId: true,
+            kind: true,
+            shiftName: true,
+            employeeId: true,
+            employee: { select: { fullName: true } },
+            workplace: { select: { name: true } },
+            shiftTemplate: { select: { minimumHeadcount: true } },
+          },
+        }),
+        tx.branchHoliday.findMany({
+          where: {
+            organizationId,
+            holidayDate: { gte: todayDate, lte: nextWeekDate },
+          },
+          select: { holidayDate: true, workplaceId: true, name: true },
         }),
         tx.leaveRequest.findMany({
           where: {
             organizationId,
             status: "APPROVED",
-            startDate: { lte: todayDate },
+            startDate: { lte: nextWeekDate },
             endDate: { gte: todayDate },
             ...wpFilter,
           },
-          select: { workplaceId: true, employeeId: true },
-        }),
-        tx.attendanceReviewRequest.findMany({
-          where: { organizationId, status: "PENDING", ...wpFilter },
-          orderBy: { createdAt: "asc" },
-          take: 6,
           select: {
-            id: true,
-            requestType: true,
-            workDate: true,
+            employeeId: true,
             workplaceId: true,
-            employeeNote: true,
+            startDate: true,
+            endDate: true,
             employee: { select: { fullName: true } },
-            workplace: { select: { name: true } },
           },
         }),
         tx.leaveRequest.findMany({
-          where: {
-            organizationId,
-            status: { in: ["PENDING", "CANCEL_REQUESTED"] },
-            ...wpFilter,
-          },
-          orderBy: { createdAt: "asc" },
-          take: 6,
+          where: { organizationId, ...wpFilter },
+          orderBy: [{ createdAt: "desc" }],
+          take: 10,
           select: {
             id: true,
+            employeeId: true,
+            workplaceId: true,
+            leaveTypeId: true,
             status: true,
             startDate: true,
             endDate: true,
-            workplaceId: true,
+            halfDaySession: true,
+            totalHundredths: true,
             reason: true,
-            employee: { select: { fullName: true } },
+            decisionNote: true,
+            employee: { select: { fullName: true, employeeCode: true } },
             workplace: { select: { name: true } },
-            leaveType: { select: { name: true } },
+            leaveType: { select: { name: true, isPaid: true } },
+            reviewedBy: { select: { displayName: true } },
+          },
+        }),
+        tx.attendanceReviewRequest.findMany({
+          where: { organizationId, ...wpFilter },
+          orderBy: [{ createdAt: "desc" }],
+          take: 8,
+          select: {
+            id: true,
+            employeeId: true,
+            workplaceId: true,
+            requestType: true,
+            workDate: true,
+            status: true,
+            requestedMinutes: true,
+            employeeNote: true,
+            decisionNote: true,
+            employee: { select: { fullName: true, employeeCode: true } },
+            workplace: { select: { name: true } },
+            reviewedBy: { select: { displayName: true } },
+            punchEvent: {
+              select: {
+                direction: true,
+                punchedAt: true,
+                distanceMeters: true,
+                accuracyMeters: true,
+              },
+            },
           },
         }),
         tx.organizationInvite.count({
@@ -200,95 +275,356 @@ export default async function RoleHomePage() {
             workplace: { select: { name: true } },
           },
         }),
+        tx.leaveLedgerEntry.groupBy({
+          by: ["employeeId", "leaveTypeId"],
+          where: { organizationId },
+          _sum: { deltaHundredths: true },
+        }),
       ]);
 
-      // Build per-branch live summary rows
-      const branchRows = workplaces.map((wp) => {
+      // Build balance lookup
+      const balanceMap = new Map<string, number>();
+      for (const row of ledgerAgg) {
+        balanceMap.set(
+          `${row.employeeId}::${row.leaveTypeId}`,
+          row._sum.deltaHundredths ?? 0,
+        );
+      }
+
+      // Build Live Shift Board rows (merge published shifts + live sessions + approved leave)
+      const sessionByEmp = new Map(openSessionsToday.map((s) => [s.employeeId, s]));
+      const leaveTodayByEmp = new Set(
+        approvedLeavesWindow
+          .filter(
+            (l) =>
+              l.startDate.toISOString().slice(0, 10) <= todayIso &&
+              l.endDate.toISOString().slice(0, 10) >= todayIso,
+          )
+          .map((l) => l.employeeId),
+      );
+
+      const liveShifts: LiveShiftRow[] = [];
+      const seenEmpIds = new Set<string>();
+
+      const isSessionOnBreak = (s?: { breakEvents: Array<{ eventType: string }> }) =>
+        Boolean(s && s.breakEvents[0]?.eventType === "BREAK_START");
+
+      for (const a of todayAssignments) {
+        if (a.kind !== "SHIFT") continue;
+        seenEmpIds.add(a.employeeId);
+        const sess = sessionByEmp.get(a.employeeId);
+        const onLeave = leaveTodayByEmp.has(a.employeeId);
+        const onBreak = isSessionOnBreak(sess);
+        const status: LiveShiftRow["status"] = onBreak
+          ? "ON_BREAK"
+          : sess?.status === "OPEN"
+            ? "WORKING"
+            : sess?.status === "CLOSED"
+              ? "DONE"
+              : onLeave
+                ? "ON_LEAVE"
+                : "EXPECTED";
+
+        liveShifts.push({
+          id: a.id,
+          employeeName: a.employee.fullName,
+          employeeCode: a.employee.employeeCode,
+          workplaceId: a.workplaceId,
+          workplaceName: a.workplace.name,
+          shiftName: a.shiftName ?? "Scheduled shift",
+          startTimeLocal: a.startTimeLocal,
+          endTimeLocal: a.endTimeLocal,
+          crossesMidnight: a.crossesMidnight,
+          status,
+          statusDetail:
+            status === "ON_BREAK"
+              ? "Break active"
+              : status === "WORKING"
+                ? "Clocked in"
+                : status === "ON_LEAVE"
+                  ? "Approved leave"
+                  : status === "DONE"
+                    ? "Shift finished"
+                    : "Upcoming today",
+          clockInLabel: sess?.clockInAt
+            ? sess.clockInAt.toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })
+            : null,
+        });
+      }
+
+      // Include any active/open session whose employee wasn't in today's published shift list
+      for (const sess of openSessionsToday) {
+        if (seenEmpIds.has(sess.employeeId)) continue;
+        const onBreak = isSessionOnBreak(sess);
+        liveShifts.push({
+          id: `sess-${sess.id}`,
+          employeeName: sess.employee.fullName,
+          employeeCode: sess.employee.employeeCode,
+          workplaceId: sess.workplaceId,
+          workplaceName: sess.workplace.name,
+          shiftName: "Walk-in / unscheduled",
+          startTimeLocal: null,
+          endTimeLocal: null,
+          crossesMidnight: false,
+          status: onBreak
+            ? "ON_BREAK"
+            : sess.status === "OPEN"
+              ? "WORKING"
+              : "DONE",
+          statusDetail:
+            sess.status === "OPEN" ? "Clocked in" : "Completed today",
+          clockInLabel: sess.clockInAt
+            ? sess.clockInAt.toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })
+            : null,
+        });
+      }
+
+      // Build Decision-Ready Approvals List (leave + attendance reviews)
+      const approvals: ApprovalDrawerItem[] = [];
+      for (const r of leaveRequests) {
+        const sIso = r.startDate.toISOString().slice(0, 10);
+        const eIso = r.endDate.toISOString().slice(0, 10);
+        const dayShifts = upcomingAssignments.filter(
+          (a) =>
+            a.kind === "SHIFT" &&
+            a.workplaceId === r.workplaceId &&
+            a.workDate.toISOString().slice(0, 10) === sIso,
+        );
+        const scheduledOnDay = new Set(dayShifts.map((d) => d.employeeId));
+        const otherScheduledNames = dayShifts
+          .filter((d) => d.employeeId !== r.employeeId)
+          .map((d) => d.employee.fullName);
+        const onLeaveOnDay = approvedLeavesWindow
+          .filter(
+            (l) =>
+              l.workplaceId === r.workplaceId &&
+              l.employeeId !== r.employeeId &&
+              l.startDate.toISOString().slice(0, 10) <= sIso &&
+              l.endDate.toISOString().slice(0, 10) >= sIso,
+          )
+          .map((l) => l.employee.fullName);
+        const totalOnDay = Math.max(scheduledOnDay.size, 1);
+        const remainingIfApproved = otherScheduledNames.filter(
+          (n) => !onLeaveOnDay.includes(n),
+        ).length;
+        const required = Math.max(
+          ...dayShifts.map((d) => d.shiftTemplate?.minimumHeadcount ?? 0),
+          0,
+        );
+        const shortStaffed = scheduledOnDay.size > 0 && required > 0 && remainingIfApproved < required;
+        const sessionText = formatHalfDayLabel(r.halfDaySession).toLowerCase();
+        const shortDay = new Date(`${sIso}T00:00:00.000Z`).toLocaleDateString(
+          "en-IN",
+          { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" },
+        );
+        const isPending =
+          r.status === "PENDING" || r.status === "CANCEL_REQUESTED";
+
+        approvals.push({
+          id: `leave-${r.id}`,
+          recordId: r.id,
+          kind: "leave",
+          workplaceId: r.workplaceId,
+          workplaceName: r.workplace.name,
+          employeeName: r.employee.fullName,
+          employeeCode: r.employee.employeeCode,
+          status: LEAVE_STATUS_LABELS[r.status] ?? r.status,
+          isPending,
+          headline: `${r.employee.fullName.split(" ")[0]} requested ${sessionText === "full day" ? `${formatLeaveDays(r.totalHundredths)} off` : `${sessionText} off`}`,
+          coverageSummary:
+            scheduledOnDay.size > 0
+              ? `${remainingIfApproved} of ${totalOnDay} staff available${r.status === "APPROVED" ? "" : " if approved"}`
+              : `${formatLeaveDays(r.totalHundredths)} · ${r.leaveType.name}`,
+          isShortStaffed: shortStaffed,
+          dateLabel: sIso === eIso ? shortDay : `${sIso} → ${eIso}`,
+          windowLabel: `${r.leaveType.name} · ${formatLeaveDays(r.totalHundredths)} · ${formatHalfDayLabel(r.halfDaySession)}`,
+          reason: r.reason,
+          balanceLabel: r.leaveType.isPaid
+            ? formatLeaveDays(
+                balanceMap.get(`${r.employeeId}::${r.leaveTypeId}`) ?? 0,
+              )
+            : "Unpaid",
+          usesLabel: r.leaveType.isPaid
+            ? r.status === "APPROVED"
+              ? `Used ${formatLeaveDays(r.totalHundredths)}`
+              : `Uses ${formatLeaveDays(r.totalHundredths)} if approved`
+            : "Tracked for payroll",
+          decisionNote: r.decisionNote,
+          reviewedByName: r.reviewedBy?.displayName ?? null,
+          coverageDetails: [
+            {
+              date: sIso,
+              workingCount: remainingIfApproved,
+              requiredCount: required,
+              names: otherScheduledNames.filter((n) => !onLeaveOnDay.includes(n)),
+              onLeaveNames: onLeaveOnDay,
+              isShortStaffed: shortStaffed,
+            },
+          ],
+        });
+      }
+
+      for (const r of attendanceReviews) {
+        const wIso = r.workDate.toISOString().slice(0, 10);
+        const typeLabel = REVIEW_TYPE_LABELS[r.requestType] ?? "attendance review";
+        approvals.push({
+          id: `att-${r.id}`,
+          recordId: r.id,
+          kind: "attendance",
+          workplaceId: r.workplaceId,
+          workplaceName: r.workplace.name,
+          employeeName: r.employee.fullName,
+          employeeCode: r.employee.employeeCode,
+          status:
+            r.status === "APPROVED"
+              ? "Approved"
+              : r.status === "REJECTED"
+                ? "Declined"
+                : "Waiting for review",
+          isPending: r.status === "PENDING",
+          headline: `${r.employee.fullName.split(" ")[0]} · ${typeLabel}`,
+          coverageSummary:
+            r.requestedMinutes !== null
+              ? `Requested ${r.requestedMinutes} min adjustment`
+              : "Check punch time & location",
+          isShortStaffed: false,
+          dateLabel: wIso,
+          windowLabel: `${typeLabel.charAt(0).toUpperCase() + typeLabel.slice(1)} · Work date ${wIso}`,
+          reason: r.employeeNote,
+          decisionNote: r.decisionNote,
+          reviewedByName: r.reviewedBy?.displayName ?? null,
+          requestedMinutes: r.requestedMinutes,
+          punchSummary: r.punchEvent
+            ? `${r.punchEvent.direction === "CLOCK_IN" ? "Clock in" : "Clock out"} at ${r.punchEvent.punchedAt.toLocaleString([], {
+                month: "short",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}${r.punchEvent.distanceMeters !== null ? ` · ${r.punchEvent.distanceMeters} m` : ""}${r.punchEvent.accuracyMeters !== null ? ` (±${Math.round(r.punchEvent.accuracyMeters)} m)` : ""}`
+            : null,
+        });
+      }
+
+      // Sort pending first
+      approvals.sort((a, b) => Number(b.isPending) - Number(a.isPending));
+
+      // Branch coverage matrix
+      const branches: BranchCoverageRow[] = workplaces.map((wp) => {
         const scheduledSet = new Set(
-          scheduledToday
-            .filter((a) => a.workplaceId === wp.id)
+          todayAssignments
+            .filter((a) => a.workplaceId === wp.id && a.kind === "SHIFT")
             .map((a) => a.employeeId),
         );
         const workingCount = openSessionsToday.filter(
-          (s) => s.workplaceId === wp.id,
+          (s) => s.workplaceId === wp.id && s.status === "OPEN",
         ).length;
-        const leaveSet = new Set(
-          approvedLeaveToday
-            .filter((l) => l.workplaceId === wp.id)
-            .map((l) => l.employeeId),
-        );
-        const attWait = pendingAttendance.filter(
-          (r) => r.workplaceId === wp.id,
+        const onBreakCount = openSessionsToday.filter(
+          (s) => s.workplaceId === wp.id && isSessionOnBreak(s),
         ).length;
-        const leaveWait = pendingLeaves.filter(
-          (l) => l.workplaceId === wp.id,
+        const leaveCount = approvedLeavesWindow.filter(
+          (l) =>
+            l.workplaceId === wp.id &&
+            l.startDate.toISOString().slice(0, 10) <= todayIso &&
+            l.endDate.toISOString().slice(0, 10) >= todayIso,
+        ).length;
+        const waitingCount = approvals.filter(
+          (a) => a.workplaceId === wp.id && a.isPending,
         ).length;
 
         return {
           ...wp,
           scheduled: scheduledSet.size,
           working: workingCount,
-          onLeave: leaveSet.size,
-          exceptions: attWait + leaveWait,
-          attWait,
-          leaveWait,
+          onBreak: onBreakCount,
+          onLeave: leaveCount,
+          waiting: waitingCount,
         };
       });
 
-      const decisions: DecisionItem[] = [
-        ...pendingAttendance.map((r) => ({
-          id: `att-${r.id}`,
-          kind: "attendance" as const,
-          title: `${r.employee.fullName} · ${REVIEW_TYPE_LABELS[r.requestType] ?? "Attendance review"}`,
-          meta: `${r.workplace.name} · ${r.workDate.toISOString().slice(0, 10)}`,
-          detail: r.employeeNote,
-          href: "/attendance/review",
-          cta: "Review",
-          urgent: true,
-        })),
-        ...pendingLeaves.map((l) => {
-          const s = l.startDate.toISOString().slice(0, 10);
-          const e = l.endDate.toISOString().slice(0, 10);
-          return {
-            id: `leave-${l.id}`,
-            kind: "leave" as const,
-            title: `${l.employee.fullName} · ${l.status === "CANCEL_REQUESTED" ? "Cancel leave" : l.leaveType.name}`,
-            meta: `${l.workplace.name} · ${s === e ? s : `${s} – ${e}`}`,
-            detail: l.reason,
-            href: "/leave",
-            cta: "Decide",
-            urgent: l.status === "CANCEL_REQUESTED",
-          };
-        }),
+      // Upcoming 6 days ledger per workplace
+      const upcomingDays: UpcomingDayRow[] = [];
+      for (let i = 1; i <= 6; i++) {
+        const dIso = addDaysIso(todayIso, i);
+        const dObj = new Date(`${dIso}T00:00:00.000Z`);
+        const dayShort = dObj.toLocaleDateString("en-IN", {
+          weekday: "short",
+          timeZone: "UTC",
+        });
+        const dateNum = dObj.toLocaleDateString("en-IN", {
+          day: "numeric",
+          timeZone: "UTC",
+        });
+        for (const wp of workplaces) {
+          const dayRows = upcomingAssignments.filter(
+            (a) =>
+              a.workplaceId === wp.id &&
+              a.workDate.toISOString().slice(0, 10) === dIso,
+          );
+          const hol = upcomingHolidays.find(
+            (h) =>
+              h.holidayDate.toISOString().slice(0, 10) === dIso &&
+              (h.workplaceId === null || h.workplaceId === wp.id),
+          );
+          const leaveCnt = approvedLeavesWindow.filter(
+            (l) =>
+              l.workplaceId === wp.id &&
+              l.startDate.toISOString().slice(0, 10) <= dIso &&
+              l.endDate.toISOString().slice(0, 10) >= dIso,
+          ).length;
+          upcomingDays.push({
+            dateIso: dIso,
+            dayShort,
+            dateNum,
+            workplaceId: wp.id,
+            workplaceName: wp.name,
+            shiftCount: dayRows.filter((d) => d.kind === "SHIFT").length,
+            offCount: dayRows.filter((d) => d.kind === "WEEKLY_OFF").length,
+            leaveCount: leaveCnt,
+            holidayName: hol?.name ?? null,
+            shiftNames: Array.from(
+              new Set(
+                dayRows
+                  .filter((d) => d.kind === "SHIFT" && d.shiftName)
+                  .map((d) => d.shiftName!),
+              ),
+            ),
+          });
+        }
+      }
+
+      const setupChecks = [
+        workplaces.length > 0,
+        staffCount > 0,
+        pendingInvites > 0 || staffCount > 1,
+        policyCount > 0,
+        publishedRosterCount > 0,
+        ...(capMap.kiosk ? [kioskCount > 0] : []),
       ];
 
       return {
-        branchRows,
-        decisions,
         staffCount,
-        totalWorking: openSessionsToday.length,
-        totalScheduled: new Set(scheduledToday.map((s) => s.employeeId)).size,
-        totalOnLeave: new Set(approvedLeaveToday.map((l) => l.employeeId)).size,
-        pendingAttCount: pendingAttendance.length,
-        pendingLeaveCount: pendingLeaves.length,
-        pendingInvites,
-        publishedRosterCount,
-        policyCount,
-        kioskCount,
+        branches,
+        liveShifts,
+        approvals,
+        upcomingDays,
+        setupDoneCount: setupChecks.filter(Boolean).length,
+        setupTotalCount: setupChecks.length,
         openEmployeeSession,
       };
-    }),
-  ]);
+    });
 
   const enabledCapabilities = Object.entries(capMap)
     .filter(([, enabled]) => enabled)
     .map(([k]) => k);
 
-  const firstName = ctx.displayName.split(" ")[0] ?? ctx.displayName;
-  const totalWaiting = data.pendingAttCount + data.pendingLeaveCount;
-
-  // Employee-focused warm editorial workspace
   if (isEmployeeOnly) {
+    const firstName = ctx.displayName.split(" ")[0] ?? ctx.displayName;
     return (
       <AppShell
         user={{ displayName: ctx.displayName, email: ctx.email }}
@@ -296,17 +632,17 @@ export default async function RoleHomePage() {
         memberships={ctx.memberships}
         enabledCapabilities={enabledCapabilities}
       >
-        <WideWorkspace className="max-w-4xl">
+        <WideWorkspace className="max-w-3xl">
           <WorkspaceHeader
             eyebrow={`${workplaceName ?? organizationName} · ${readableDate}`}
             title={`Workday for ${firstName}`}
-            subtitle="Clock in or out, check upcoming shifts, or request time off."
+            subtitle="Clock in, track breaks, check upcoming shifts, or request time off."
             helpHref="/help#employees"
             helpLabel="Guide"
             actions={
               <ActionLink href="/attendance" variant="primary">
                 <IconClock size={15} />
-                {data.openEmployeeSession
+                {payload.openEmployeeSession
                   ? "Open shift & clock out"
                   : "Clock in now"}
               </ActionLink>
@@ -314,19 +650,19 @@ export default async function RoleHomePage() {
           />
 
           <EditorialPanel className="overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-4 bg-[var(--surface-low)] px-5 py-4 border-b border-[var(--border)]">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)] bg-[var(--surface-low)] px-5 py-4">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[var(--text-muted)]">
                   Current status
                 </p>
                 <p className="mt-0.5 text-lg font-semibold text-[var(--text-primary)]">
-                  {data.openEmployeeSession
-                    ? `Clocked in at ${data.openEmployeeSession.workplace.name}`
+                  {payload.openEmployeeSession
+                    ? `Clocked in at ${payload.openEmployeeSession.workplace.name}`
                     : "Not clocked in yet"}
                 </p>
               </div>
-              <StatusTag tone={data.openEmployeeSession ? "ok" : "info"} dot>
-                {data.openEmployeeSession ? "On shift" : "Ready"}
+              <StatusTag tone={payload.openEmployeeSession ? "ok" : "info"} dot>
+                {payload.openEmployeeSession ? "On shift" : "Ready"}
               </StatusTag>
             </div>
             <div className="divide-y divide-[var(--border)]">
@@ -384,45 +720,6 @@ export default async function RoleHomePage() {
     );
   }
 
-  const setupChecklist = [
-    {
-      label: "Branches & locations",
-      done: data.branchRows.length > 0,
-      href: "/workplaces",
-    },
-    {
-      label: "Staff profiles",
-      done: data.staffCount > 0,
-      href: "/employees",
-    },
-    {
-      label: "Team invitations",
-      done: data.pendingInvites > 0 || data.staffCount > 1,
-      href: "/invites",
-    },
-    {
-      label: "Attendance rules",
-      done: data.policyCount > 0,
-      href: "/policies",
-    },
-    {
-      label: "Weekly roster published",
-      done: data.publishedRosterCount > 0,
-      href: "/rosters",
-    },
-    ...(capMap.kiosk
-      ? [
-          {
-            label: "Branch kiosk paired",
-            done: data.kioskCount > 0,
-            href: "/kiosk/admin",
-          },
-        ]
-      : []),
-  ];
-  const setupDoneCount = setupChecklist.filter((s) => s.done).length;
-  const allSetupDone = setupDoneCount === setupChecklist.length;
-
   return (
     <AppShell
       user={{ displayName: ctx.displayName, email: ctx.email }}
@@ -430,349 +727,20 @@ export default async function RoleHomePage() {
       memberships={ctx.memberships}
       enabledCapabilities={enabledCapabilities}
     >
-      <WideWorkspace>
-        {/* Editorial Header with integrated context eyebrow & inline live readout */}
-        <WorkspaceHeader
-          eyebrow={
-            isManager
-              ? `${organizationName} · ${workplaceName ?? "Assigned branch"} · ${readableDate}`
-              : `${organizationName} · All branches (${data.branchRows.length}) · ${readableDate}`
-          }
-          title={
-            isManager
-              ? `${workplaceName ?? "Branch"} operations`
-              : "Today’s operations"
-          }
-          subtitle={
-            isManager
-              ? "Live team presence, branch coverage, and items waiting for your decision."
-              : "Branch-by-branch coverage and decisions waiting across your business."
-          }
-          helpHref={isManager ? "/help#managers" : "/help#getting-started"}
-          helpLabel="How to use"
-          actions={
-            <>
-              <ActionLink href="/rosters" variant="secondary">
-                <IconCalendar size={14} />
-                Open roster
-              </ActionLink>
-              {!isManager && (
-                <ActionLink href="/employees" variant="primary">
-                  <IconUsers size={14} />
-                  Add staff
-                </ActionLink>
-              )}
-            </>
-          }
-        />
-
-        {/* Quiet inline operational ledger strip (NOT interchangeable KPI cards!) */}
-        <section
-          aria-label="Live headcount summary"
-          className="flex flex-wrap items-baseline gap-x-8 gap-y-3 border-b border-[var(--border)] pb-5"
-        >
-          <div className="flex items-baseline gap-2">
-            <span className="text-[28px] font-semibold tracking-[-0.03em] text-[var(--text-primary)] tnum">
-              {data.totalWorking}
-            </span>
-            <span className="text-xs font-medium text-[var(--text-secondary)]">
-              working now of{" "}
-              <span className="font-semibold text-[var(--text-primary)] tnum">
-                {data.totalScheduled}
-              </span>{" "}
-              scheduled
-            </span>
-          </div>
-
-          <span className="hidden h-5 w-px bg-[var(--border)] sm:inline-block" aria-hidden="true" />
-
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px] text-[var(--text-secondary)]">
-            <span>
-              <strong className="font-semibold text-[var(--text-primary)] tnum">
-                {data.staffCount}
-              </strong>{" "}
-              active staff
-            </span>
-            <span>
-              <strong className="font-semibold text-[var(--text-primary)] tnum">
-                {data.totalOnLeave}
-              </strong>{" "}
-              on leave today
-            </span>
-            <span className={totalWaiting > 0 ? "text-[var(--warn-text)]" : ""}>
-              <strong className="font-semibold tnum">{totalWaiting}</strong>{" "}
-              waiting for decision
-            </span>
-          </div>
-        </section>
-
-        {/* Primary asymmetric operations split: Branch Coverage Ledger (7) | Decision Queue (5) */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-          {/* LEFT: Branch Coverage Ledger — clean white hairline table/rows */}
-          <EditorialPanel className="lg:col-span-7 overflow-hidden">
-            <PanelHeader
-              eyebrow="Live presence"
-              title="Branch coverage"
-              subtitle={`Today’s staffing across ${data.branchRows.length} active location${data.branchRows.length === 1 ? "" : "s"}.`}
-              action={
-                <Link
-                  href="/workplaces"
-                  className="text-xs font-semibold text-[var(--accent)] hover:underline"
-                >
-                  Manage locations →
-                </Link>
-              }
-            />
-
-            {data.branchRows.length === 0 ? (
-              <div className="px-5 py-8 text-center">
-                <p className="text-sm font-semibold text-[var(--text-primary)]">
-                  No branches added yet
-                </p>
-                <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                  Add your first office, store, or branch to start scheduling staff.
-                </p>
-                <div className="mt-3">
-                  <ActionLink href="/workplaces" variant="primary">
-                    Add first branch
-                  </ActionLink>
-                </div>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-[var(--border)] text-[13px]">
-                  <thead className="bg-[var(--surface-low)] text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
-                    <tr>
-                      <th className="px-5 py-2.5 text-left whitespace-nowrap">Branch</th>
-                      <th className="px-3 py-2.5 text-right whitespace-nowrap">Scheduled</th>
-                      <th className="px-3 py-2.5 text-right whitespace-nowrap">Working</th>
-                      <th className="px-3 py-2.5 text-right whitespace-nowrap">On leave</th>
-                      <th className="px-3 py-2.5 text-right whitespace-nowrap">Waiting</th>
-                      <th className="px-5 py-2.5 text-right whitespace-nowrap">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border)]">
-                    {data.branchRows.map((b) => (
-                      <tr
-                        key={b.id}
-                        className="hover:bg-[var(--surface-low)] transition-colors"
-                      >
-                        <td className="px-5 py-3.5">
-                          <div className="flex items-center gap-2.5">
-                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-secondary)]">
-                              <IconMapPin size={14} />
-                            </span>
-                            <div className="min-w-0">
-                              <p className="font-semibold text-[var(--text-primary)] truncate">
-                                {b.name}
-                              </p>
-                              <p className="text-[11px] text-[var(--text-muted)] tnum">
-                                <span className="font-mono">{b.code}</span> ·{" "}
-                                {b.timezone} · {b.geofenceRadiusMeters} m area
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-3 py-3.5 text-right font-medium text-[var(--text-secondary)] tnum">
-                          {b.scheduled}
-                        </td>
-                        <td className="px-3 py-3.5 text-right tnum">
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
-                            <span
-                              className={`h-1.5 w-1.5 rounded-full ${
-                                b.working > 0
-                                  ? "bg-[var(--color-ok-dot)]"
-                                  : "bg-[var(--border-strong)]"
-                              }`}
-                            />
-                            {b.working}
-                          </span>
-                        </td>
-                        <td className="px-3 py-3.5 text-right font-medium text-[var(--text-secondary)] tnum">
-                          {b.onLeave}
-                        </td>
-                        <td className="px-3 py-3.5 text-right tnum">
-                          {b.exceptions > 0 ? (
-                            <StatusTag tone="warn" dot>
-                              {b.exceptions}
-                            </StatusTag>
-                          ) : (
-                            <span className="text-[var(--text-muted)]">0</span>
-                          )}
-                        </td>
-                        <td className="px-5 py-3.5 text-right">
-                          <Link
-                            href="/rosters"
-                            className="text-xs font-semibold text-[var(--accent)] hover:underline whitespace-nowrap"
-                          >
-                            Roster →
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {/* Quick inline operations index below branch rows */}
-            <div className="grid grid-cols-2 divide-y sm:grid-cols-4 sm:divide-y-0 sm:divide-x divide-[var(--border)] border-t border-[var(--border)] bg-[var(--surface-low)]">
-              {[
-                { label: "Weekly roster", href: "/rosters", Icon: IconCalendar },
-                { label: "Staff directory", href: "/employees", Icon: IconUsers },
-                { label: "Attendance rules", href: "/policies", Icon: IconSliders },
-                { label: "Kiosk & POS", href: "/kiosk/admin", Icon: IconTablet },
-              ].map(({ label, href, Icon }) => (
-                <Link
-                  key={href}
-                  href={href}
-                  className="flex items-center gap-2 px-4 py-3 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--color-teal-ink)] transition-colors"
-                >
-                  <Icon size={14} className="text-[var(--text-muted)] shrink-0" />
-                  <span className="truncate">{label}</span>
-                </Link>
-              ))}
-            </div>
-          </EditorialPanel>
-
-          {/* RIGHT: Decision Queue — distinct warm-cream editorial surface */}
-          <aside
-            aria-label="Decision queue"
-            className={`lg:col-span-5 rounded-[var(--radius-panel)] border overflow-hidden ${
-              totalWaiting > 0
-                ? "border-[var(--color-warn-border)] bg-[var(--surface-low)]"
-                : "border-[var(--border)] bg-[var(--surface-low)]"
-            }`}
-          >
-            <div className="flex items-baseline justify-between gap-2 border-b border-[var(--border)] px-5 py-3.5">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
-                  Action queue
-                </p>
-                <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
-                  Waiting for your decision
-                </h2>
-              </div>
-              <StatusTag tone={totalWaiting > 0 ? "warn" : "ok"} dot>
-                {totalWaiting > 0 ? `${totalWaiting} pending` : "All clear"}
-              </StatusTag>
-            </div>
-
-            {data.decisions.length === 0 ? (
-              <div className="px-5 py-8 text-sm text-[var(--text-secondary)] space-y-3">
-                <p>
-                  No attendance exceptions or leave requests are waiting right now.
-                  Check the upcoming week or review branch settings anytime.
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <ActionLink href="/attendance/review" variant="secondary">
-                    Attendance reviews
-                  </ActionLink>
-                  <ActionLink href="/leave" variant="secondary">
-                    Leave inbox
-                  </ActionLink>
-                </div>
-              </div>
-            ) : (
-              <ul className="divide-y divide-[var(--border)]">
-                {data.decisions.map((item) => (
-                  <li
-                    key={item.id}
-                    className={`relative px-5 py-3.5 flex items-start justify-between gap-3 ${
-                      item.urgent ? "border-l-2 border-l-[var(--color-warn-dot)]" : ""
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
-                        {item.title}
-                      </p>
-                      <p className="mt-0.5 text-[11px] font-medium text-[var(--text-muted)] tnum">
-                        {item.meta}
-                      </p>
-                      {item.detail && (
-                        <p className="mt-1 text-xs text-[var(--text-secondary)] line-clamp-2">
-                          {item.detail}
-                        </p>
-                      )}
-                    </div>
-                    <Link
-                      href={item.href}
-                      className="shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-teal-ink)] hover:bg-[var(--accent-soft)] transition-colors"
-                    >
-                      {item.cta} →
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--surface-subtle)] px-5 py-2.5 text-xs">
-              <Link
-                href="/attendance/review"
-                className="font-semibold text-[var(--text-secondary)] hover:text-[var(--accent)] tnum"
-              >
-                Attendance reviews ({data.pendingAttCount})
-              </Link>
-              <Link
-                href="/leave"
-                className="font-semibold text-[var(--text-secondary)] hover:text-[var(--accent)] tnum"
-              >
-                Leave approvals ({data.pendingLeaveCount})
-              </Link>
-            </div>
-          </aside>
-        </div>
-
-        {/* Quiet setup checklist horizontal strip for Owner/Admin */}
-        {!isManager && (
-          <section className="rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] px-5 py-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
-                  Setup
-                </span>
-                <span className="text-[13px] font-semibold text-[var(--text-primary)] tnum">
-                  {setupDoneCount} of {setupChecklist.length} complete
-                </span>
-                {allSetupDone && (
-                  <StatusTag tone="ok" dot>
-                    Ready
-                  </StatusTag>
-                )}
-              </div>
-              <div className="h-1.5 w-36 overflow-hidden rounded-full bg-[var(--surface-inset)]">
-                <div
-                  className="h-full bg-[var(--accent)] transition-all"
-                  style={{
-                    width: `${Math.round((setupDoneCount / setupChecklist.length) * 100)}%`,
-                  }}
-                />
-              </div>
-            </div>
-
-            <div className="mt-3 flex flex-wrap gap-2">
-              {setupChecklist.map((step) => (
-                <Link
-                  key={step.label}
-                  href={step.href}
-                  className={`inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border px-2.5 py-1 text-xs font-medium transition-colors ${
-                    step.done
-                      ? "border-[var(--border)] bg-[var(--surface-low)] text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)]"
-                      : "border-[var(--color-teal-border)] bg-[var(--accent-soft)] text-[var(--color-teal-ink)] font-semibold hover:opacity-90"
-                  }`}
-                >
-                  {step.done ? (
-                    <IconCheck size={12} className="text-[var(--color-ok-dot)]" />
-                  ) : (
-                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-                  )}
-                  {step.label}
-                </Link>
-              ))}
-            </div>
-          </section>
-        )}
-      </WideWorkspace>
+      <OwnerDashboardClient
+        organizationName={organizationName}
+        workplaceScopedName={workplaceName}
+        isManager={isManager}
+        readableDate={readableDate}
+        todayIso={todayIso}
+        branches={payload.branches}
+        liveShifts={payload.liveShifts}
+        approvals={payload.approvals}
+        upcomingDays={payload.upcomingDays}
+        staffCount={payload.staffCount}
+        setupDoneCount={payload.setupDoneCount}
+        setupTotalCount={payload.setupTotalCount}
+      />
     </AppShell>
   );
 }
