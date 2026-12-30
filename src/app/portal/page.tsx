@@ -13,27 +13,27 @@ export const dynamic = "force-dynamic";
 const REQUEST_STATUS_LABELS: Record<string, { label: string; cls: string }> = {
   PENDING: {
     label: "Awaiting approval",
-    cls: "bg-amber-50 text-amber-800 border-amber-200",
+    cls: "bg-warn-bg text-warn-text border-warn-dot/25",
   },
   APPROVED: {
     label: "Approved",
-    cls: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    cls: "bg-ok-bg text-ok-text border-ok-dot/25",
   },
   REJECTED: {
     label: "Declined",
-    cls: "bg-red-50 text-red-700 border-red-200",
+    cls: "bg-err-bg text-err-text border-err-dot/25",
   },
   WITHDRAWN: {
     label: "Withdrawn",
-    cls: "bg-slate-100 text-slate-600 border-slate-200",
+    cls: "bg-surface-container text-slate-700 border-outline-soft",
   },
   CANCEL_REQUESTED: {
     label: "Cancellation pending",
-    cls: "bg-orange-50 text-orange-800 border-orange-200",
+    cls: "bg-warn-bg text-warn-text border-warn-dot/25",
   },
   CANCELLED: {
     label: "Cancelled",
-    cls: "bg-slate-100 text-slate-600 border-slate-200",
+    cls: "bg-surface-container text-slate-700 border-outline-soft",
   },
 };
 
@@ -84,13 +84,13 @@ export default async function PortalPage() {
           <div className="flex flex-wrap gap-2">
             <Link
               href="/leave#request-leave"
-              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-95"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-brand-primary px-4 py-2 text-sm font-semibold text-white hover:opacity-95"
             >
               Request leave
             </Link>
             <Link
               href="/attendance"
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-outline-soft bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-surface-container"
             >
               Clock in / out
             </Link>

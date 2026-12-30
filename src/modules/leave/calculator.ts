@@ -312,3 +312,169 @@ export function summarizeLeaveBalance(
     availableHundredths,
   };
 }
+
+export interface CoverageWindowInput {
+  date: string;
+  requestedEmployeeId: string;
+  requestedHalfDaySession: HalfDaySession;
+  requesterShift: {
+    startAtUtc: Date | null;
+    endAtUtc: Date | null;
+    startTimeLocal: string | null;
+    endTimeLocal: string | null;
+    timezone: string;
+    minimumHeadcount: number;
+  } | null;
+  branchShifts: Array<{
+    employeeId: string;
+    employeeName: string;
+    kind: "SHIFT" | "WEEKLY_OFF" | "HOLIDAY";
+    startAtUtc: Date | null;
+    endAtUtc: Date | null;
+    minimumHeadcount: number;
+  }>;
+  approvedLeavesForDate: Array<{
+    employeeId: string;
+    employeeName: string;
+    halfDaySession: HalfDaySession;
+  }>;
+}
+
+export interface CoverageWindowResult {
+  date: string;
+  requestedWindowLabel: string;
+  scheduledNames: string[];
+  availableWorkingNames: string[];
+  offNames: string[];
+  onLeaveNames: string[];
+  minimumRequired: number;
+  hasPublishedShifts: boolean;
+  isShortStaffed: boolean;
+  warningMessage: string | null;
+}
+
+function formatTimeInZone(ms: number, timezone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: timezone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date(ms));
+  } catch {
+    return new Date(ms).toISOString().slice(11, 16);
+  }
+}
+
+/**
+ * Evaluates projected branch coverage specifically during the requested
+ * full-day or half-day shift window (e.g. 13:00–17:00 for Afternoon leave).
+ *
+ * Boundary rule: `isShortStaffed` is strictly `availableWorkingNames.length < minimumRequired`.
+ * When approving leaves exactly `minimumRequired` staff working, NO warning is shown.
+ */
+export function evaluateBranchCoverageForDate(
+  input: CoverageWindowInput,
+): CoverageWindowResult {
+  let winStartMs: number | null = null;
+  let winEndMs: number | null = null;
+  let requestedWindowLabel = formatHalfDayLabel(input.requestedHalfDaySession);
+
+  if (input.requesterShift?.startAtUtc && input.requesterShift?.endAtUtc) {
+    const s = input.requesterShift.startAtUtc.getTime();
+    const e = input.requesterShift.endAtUtc.getTime();
+    const mid = Math.round((s + e) / 2);
+    const tz = input.requesterShift.timezone;
+
+    if (input.requestedHalfDaySession === "FIRST_HALF") {
+      winStartMs = s;
+      winEndMs = mid;
+      requestedWindowLabel = `${formatTimeInZone(s, tz)}–${formatTimeInZone(mid, tz)}`;
+    } else if (input.requestedHalfDaySession === "SECOND_HALF") {
+      winStartMs = mid;
+      winEndMs = e;
+      requestedWindowLabel = `${formatTimeInZone(mid, tz)}–${formatTimeInZone(e, tz)}`;
+    } else {
+      winStartMs = s;
+      winEndMs = e;
+      requestedWindowLabel =
+        input.requesterShift.startTimeLocal && input.requesterShift.endTimeLocal
+          ? `${input.requesterShift.startTimeLocal}–${input.requesterShift.endTimeLocal}`
+          : `${formatTimeInZone(s, tz)}–${formatTimeInZone(e, tz)}`;
+    }
+  }
+
+  // Only teammates whose approved leave actually overlaps the requested window
+  // are considered absent during that window.
+  const onLeaveEmpIds = new Set<string>();
+  const onLeaveNames: string[] = [];
+  for (const bl of input.approvedLeavesForDate) {
+    if (bl.employeeId === input.requestedEmployeeId) continue;
+    if (!sessionsOverlap(bl.halfDaySession, input.requestedHalfDaySession)) {
+      continue;
+    }
+    if (!onLeaveEmpIds.has(bl.employeeId)) {
+      onLeaveEmpIds.add(bl.employeeId);
+      onLeaveNames.push(bl.employeeName);
+    }
+  }
+
+  let hasPublishedShifts = Boolean(input.requesterShift);
+  let minimumRequired = input.requesterShift
+    ? Math.max(1, input.requesterShift.minimumHeadcount)
+    : 0;
+
+  const scheduledNames: string[] = [];
+  const availableWorkingNames: string[] = [];
+  const offNames: string[] = [];
+
+  for (const tm of input.branchShifts) {
+    if (tm.employeeId === input.requestedEmployeeId) continue;
+
+    if (tm.kind === "WEEKLY_OFF" || tm.kind === "HOLIDAY") {
+      offNames.push(tm.employeeName);
+      continue;
+    }
+
+    // For half-day / full-day windows with real timestamps, count only shifts
+    // that actually overlap the requested hours.
+    const overlapsWindow =
+      winStartMs === null ||
+      winEndMs === null ||
+      !tm.startAtUtc ||
+      !tm.endAtUtc ||
+      (tm.startAtUtc.getTime() < winEndMs && tm.endAtUtc.getTime() > winStartMs);
+
+    if (!overlapsWindow) {
+      continue;
+    }
+
+    hasPublishedShifts = true;
+    minimumRequired = Math.max(minimumRequired, Math.max(1, tm.minimumHeadcount));
+    scheduledNames.push(tm.employeeName);
+    if (!onLeaveEmpIds.has(tm.employeeId)) {
+      availableWorkingNames.push(tm.employeeName);
+    }
+  }
+
+  const isShortStaffed =
+    hasPublishedShifts && availableWorkingNames.length < minimumRequired;
+  const warningMessage = isShortStaffed
+    ? availableWorkingNames.length === 0
+      ? `Short-staffed during ${requestedWindowLabel}: 0 working if approved (minimum ${minimumRequired} required).`
+      : `Short-staffed during ${requestedWindowLabel}: only ${availableWorkingNames.length} working if approved (minimum ${minimumRequired} required).`
+    : null;
+
+  return {
+    date: input.date,
+    requestedWindowLabel,
+    scheduledNames,
+    availableWorkingNames,
+    offNames,
+    onLeaveNames,
+    minimumRequired,
+    hasPublishedShifts,
+    isShortStaffed,
+    warningMessage,
+  };
+}

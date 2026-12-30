@@ -1,23 +1,59 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-sidebar-navy: #0a1a2d;
+  --color-sidebar-navy-hover: #223145;
+  --color-sidebar-on-navy: #edf1f4;
+  --color-sidebar-muted: #9dacc5;
+  --color-teal-accent: #0d9488;
+  --color-canvas-bg: #f4f8fb;
+  --color-brand-primary: #006a61;
+  --color-brand-primary-container: #89f5e7;
+  --color-brand-on-primary-container: #00201d;
+  --color-brand-secondary: #0c1c2f;
+  --color-surface-low: #fafdff;
+  --color-surface-container: #edf1f4;
+  --color-outline-soft: #dfe3e6;
+  --color-ok-bg: #c5ffca;
+  --color-ok-text: #00210a;
+  --color-ok-dot: #006d30;
+  --color-warn-bg: #ffede3;
+  --color-warn-text: #2f1500;
+  --color-warn-dot: #904d00;
+  --color-err-bg: #ffedea;
+  --color-err-text: #410002;
+  --color-err-dot: #ba1a1a;
+  --color-info-bg: #e7f2ff;
+  --color-info-text: #001d31;
+  --color-info-dot: #006398;
+  --font-sans: var(--font-instrument-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-spline-sans-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
 :root {
   --surface: #ffffff;
-  --surface-subtle: #f8fafc;
-  --border: #e2e8f0;
-  --text-primary: #0f172a;
-  --text-muted: #475569;
-  --accent: #0f766e;
-  --ok-bg: #ecfdf5;
-  --ok-text: #065f46;
-  --warn-bg: #fffbeb;
-  --warn-text: #92400e;
-  --err-bg: #fef2f2;
-  --err-text: #991b1b;
+  --surface-subtle: #f4f8fb;
+  --canvas-bg: #f4f8fb;
+  --border: #dfe3e6;
+  --text-primary: #171c1f;
+  --on-surface: #171c1f;
+  --text-muted: #43474a;
+  --accent: #006a61;
+  --accent-bright: #0d9488;
+  --sidebar-navy: #0a1a2d;
+  --sidebar-navy-hover: #223145;
+  --ok-bg: #c5ffca;
+  --ok-text: #00210a;
+  --warn-bg: #ffede3;
+  --warn-text: #2f1500;
+  --err-bg: #ffedea;
+  --err-text: #410002;
+  --info-bg: #e7f2ff;
+  --info-text: #001d31;
 }
 
 body {
-  background: var(--surface-subtle);
-  color: var(--text-primary);
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-    sans-serif;
+  background: var(--canvas-bg);
+  color: var(--on-surface);
+  font-family: var(--font-sans);
 }

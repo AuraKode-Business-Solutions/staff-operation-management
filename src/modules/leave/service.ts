@@ -26,11 +26,13 @@ import { recalculateDailyRecordTx } from "../attendance/hours-service";
 import { requireCapability } from "../organizations/capabilities";
 import {
   computeLeaveRequestPreview,
+  evaluateBranchCoverageForDate,
   formatHalfDayLabel,
   formatLeaveDays,
   sessionsOverlap,
   summarizeLeaveBalance,
   type CountedLeaveDate,
+  type CoverageWindowResult,
   type SkippedLeaveDate,
 } from "./calculator";
 
@@ -1599,12 +1601,7 @@ export async function listLeaveRequestsForActor(
       const counted = parseCountedDates(r.countedDates);
       const skipped = parseSkippedDates(r.skippedDates);
       let balanceAvailableHundredths: number | null = null;
-      let coverage: Array<{
-        date: string;
-        scheduledNames: string[];
-        offNames: string[];
-        onLeaveNames: string[];
-      }> = [];
+      let coverage: CoverageWindowResult[] = [];
 
       if (scope === "team") {
         const bal = await getEmployeeBalanceForTypeTx(
@@ -1624,7 +1621,10 @@ export async function listLeaveRequestsForActor(
                 workplaceId: r.workplaceId,
                 workDate: { in: dateObjs },
               },
-              include: { employee: { select: { id: true, fullName: true } } },
+              include: {
+                employee: { select: { id: true, fullName: true } },
+                shiftTemplate: { select: { minimumHeadcount: true } },
+              },
               orderBy: [{ publishedAt: "desc" }, { revisionNumber: "desc" }],
             }),
             tx.leaveRequest.findMany({
@@ -1642,30 +1642,69 @@ export async function listLeaveRequestsForActor(
 
           coverage = counted.map((c) => {
             const seenEmp = new Set<string>();
-            const scheduledNames: string[] = [];
-            const offNames: string[] = [];
+            let requesterShift: {
+              startAtUtc: Date | null;
+              endAtUtc: Date | null;
+              startTimeLocal: string | null;
+              endTimeLocal: string | null;
+              timezone: string;
+              minimumHeadcount: number;
+            } | null = null;
+            const branchShifts: Array<{
+              employeeId: string;
+              employeeName: string;
+              kind: "SHIFT" | "WEEKLY_OFF" | "HOLIDAY";
+              startAtUtc: Date | null;
+              endAtUtc: Date | null;
+              minimumHeadcount: number;
+            }> = [];
+
             for (const rev of branchRevs) {
               if (toIsoDate(rev.workDate) !== c.date) continue;
               if (seenEmp.has(rev.employeeId)) continue;
               seenEmp.add(rev.employeeId);
-              if (rev.employeeId === r.employeeId) continue;
-              if (rev.kind === "WEEKLY_OFF" || rev.kind === "HOLIDAY") {
-                offNames.push(rev.employee.fullName);
-              } else {
-                scheduledNames.push(rev.employee.fullName);
+              const minHc = rev.shiftTemplate?.minimumHeadcount ?? 1;
+
+              if (rev.employeeId === r.employeeId && rev.kind === "SHIFT") {
+                requesterShift = {
+                  startAtUtc: rev.startAtUtc,
+                  endAtUtc: rev.endAtUtc,
+                  startTimeLocal: rev.startTimeLocal,
+                  endTimeLocal: rev.endTimeLocal,
+                  timezone: rev.timezone,
+                  minimumHeadcount: minHc,
+                };
               }
+
+              branchShifts.push({
+                employeeId: rev.employeeId,
+                employeeName: rev.employee.fullName,
+                kind: rev.kind,
+                startAtUtc: rev.startAtUtc,
+                endAtUtc: rev.endAtUtc,
+                minimumHeadcount: minHc,
+              });
             }
-            const onLeaveNames = branchLeaves
-              .filter((bl) =>
-                parseCountedDates(bl.countedDates).some((bc) => bc.date === c.date),
-              )
-              .map((bl) => bl.employee.fullName);
-            return {
+
+            const approvedLeavesForDate = branchLeaves.flatMap((bl) => {
+              const blCounted = parseCountedDates(bl.countedDates).filter(
+                (bc) => bc.date === c.date,
+              );
+              return blCounted.map((bc) => ({
+                employeeId: bl.employeeId,
+                employeeName: bl.employee.fullName,
+                halfDaySession: bc.halfDaySession,
+              }));
+            });
+
+            return evaluateBranchCoverageForDate({
               date: c.date,
-              scheduledNames,
-              offNames,
-              onLeaveNames: [...new Set(onLeaveNames)],
-            };
+              requestedEmployeeId: r.employeeId,
+              requestedHalfDaySession: c.halfDaySession,
+              requesterShift,
+              branchShifts,
+              approvedLeavesForDate,
+            });
           });
         }
       }

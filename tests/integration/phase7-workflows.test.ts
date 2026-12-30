@@ -490,4 +490,173 @@ describe("Phase 7 integration: leave ledger, idempotent accrual, concurrency, ex
       capabilities: [{ key: "leave", enabled: true }],
     });
   });
+
+  it("computes real half-day time-window branch coverage with short-staffed warning vs exact boundary", async () => {
+    // Create 2 extra Branch A employees (total 3 on Day Shift 09:00–17:00, min headcount 2)
+    // plus 1 Night Shift employee (22:00–06:00) who must NOT count during 13:00–17:00.
+    const makeEmp = async (code: string, name: string) => {
+      const u = await prisma.userAccount.create({
+        data: {
+          id: randomUUID(),
+          email: `cov-${code}-${Date.now()}-${Math.floor(Math.random() * 1000)}@test.invalid`,
+          displayName: name,
+          emailVerified: true,
+          isSynthetic: true,
+        },
+      });
+      userIds.push(u.id);
+      const e = await createEmployee(prisma, ownerActor, {
+        employeeCode: code,
+        fullName: name,
+        email: u.email,
+        employmentType: "FULL_TIME",
+        primaryWorkplaceId: branchAId,
+        joinDate: "2026-01-01",
+      });
+      await withTenantContext(prisma, orgId, async (tx) => {
+        await tx.employee.update({ where: { id: e.id }, data: { userId: u.id } });
+        await tx.organizationMembership.create({
+          data: {
+            id: randomUUID(),
+            organizationId: orgId,
+            userId: u.id,
+            role: "EMPLOYEE",
+            workplaceId: branchAId,
+            status: "ACTIVE",
+          },
+        });
+      });
+      await grantOrAdjustLeaveBalance(prisma, ownerActor, {
+        employeeId: e.id,
+        leaveTypeId: casualTypeId,
+        entryType: "OPENING",
+        days: 5,
+        note: "Coverage test balance",
+      });
+      return {
+        emp: e,
+        actor: {
+          userId: u.id,
+          organizationId: orgId,
+          role: "EMPLOYEE" as const,
+          workplaceId: branchAId,
+        },
+      };
+    };
+
+    const empC = await makeEmp("COV-C", "Teammate C");
+    const empD = await makeEmp("COV-D", "Teammate D");
+    const empNight = await makeEmp("COV-N", "Night Staff");
+
+    const dayMin2 = await createShiftTemplate(prisma, ownerActor, {
+      code: "DAY2",
+      name: "Morning Min 2",
+      shiftType: "FIXED",
+      startTime: "09:00",
+      endTime: "17:00",
+      minimumHeadcount: 2,
+      breakMinutes: 60,
+      color: "teal",
+    });
+    const nightTpl = await createShiftTemplate(prisma, ownerActor, {
+      code: "NITE",
+      name: "Night",
+      shiftType: "OVERNIGHT",
+      startTime: "22:00",
+      endTime: "06:00",
+      minimumHeadcount: 1,
+      breakMinutes: 30,
+      color: "violet",
+    });
+
+    const roster = await createRoster(prisma, ownerActor, {
+      workplaceId: branchAId,
+      name: "Coverage Boundary Roster",
+      startDate: "2027-03-01",
+      endDate: "2027-03-02",
+    });
+    for (const d of ["2027-03-01", "2027-03-02"]) {
+      for (const id of [empAId, empC.emp.id, empD.emp.id]) {
+        await upsertShiftAssignment(prisma, ownerActor, roster.id, {
+          employeeId: id,
+          workDate: d,
+          kind: "SHIFT",
+          shiftTemplateId: dayMin2.id,
+          replaceExistingForDay: true,
+        });
+      }
+      await upsertShiftAssignment(prisma, ownerActor, roster.id, {
+        employeeId: empNight.emp.id,
+        workDate: d,
+        kind: "SHIFT",
+        shiftTemplateId: nightTpl.id,
+        replaceExistingForDay: true,
+      });
+    }
+    await publishRoster(prisma, ownerActor, roster.id, {
+      acknowledgeWarnings: true,
+    });
+
+    // Day 1 (2027-03-01): Teammate C has approved SECOND_HALF leave (13:00–17:00).
+    // Emp A requests SECOND_HALF (13:00–17:00) -> only Teammate D remains (1 < 2 min) -> WARNING!
+    const cLeave1 = await createLeaveRequest(prisma, empC.actor, {
+      leaveTypeId: casualTypeId,
+      startDate: "2027-03-01",
+      endDate: "2027-03-01",
+      halfDaySession: "SECOND_HALF",
+      reason: "Afternoon leave Day 1",
+    });
+    await reviewLeaveRequest(prisma, mgrAActor, cLeave1.request.id, {
+      decision: "APPROVE",
+      note: "OK",
+    });
+    const aReqShort = await createLeaveRequest(prisma, empAActor, {
+      leaveTypeId: casualTypeId,
+      startDate: "2027-03-01",
+      endDate: "2027-03-01",
+      halfDaySession: "SECOND_HALF",
+      reason: "Short-staffed check",
+    });
+
+    // Day 2 (2027-03-02): Teammate C has approved FIRST_HALF leave (09:00–13:00).
+    // Emp A requests SECOND_HALF (13:00–17:00) -> Teammate C + D both work afternoon (2 === 2 min) -> NO WARNING!
+    const cLeave2 = await createLeaveRequest(prisma, empC.actor, {
+      leaveTypeId: casualTypeId,
+      startDate: "2027-03-02",
+      endDate: "2027-03-02",
+      halfDaySession: "FIRST_HALF",
+      reason: "Morning leave Day 2",
+    });
+    await reviewLeaveRequest(prisma, mgrAActor, cLeave2.request.id, {
+      decision: "APPROVE",
+      note: "OK",
+    });
+    const aReqExact = await createLeaveRequest(prisma, empAActor, {
+      leaveTypeId: casualTypeId,
+      startDate: "2027-03-02",
+      endDate: "2027-03-02",
+      halfDaySession: "SECOND_HALF",
+      reason: "Exact boundary check",
+    });
+
+    const team = await listLeaveRequestsForActor(prisma, mgrAActor, {
+      scope: "team",
+      status: "PENDING",
+    });
+
+    const shortCard = team.find((r) => r.id === aReqShort.request.id)!;
+    expect(shortCard.coverage[0]?.requestedWindowLabel).toBe("13:00–17:00");
+    expect(shortCard.coverage[0]?.availableWorkingNames).toEqual(["Teammate D"]);
+    expect(shortCard.coverage[0]?.onLeaveNames).toEqual(["Teammate C"]);
+    expect(shortCard.coverage[0]?.minimumRequired).toBe(2);
+    expect(shortCard.coverage[0]?.isShortStaffed).toBe(true);
+    expect(shortCard.coverage[0]?.warningMessage).toContain("13:00–17:00");
+
+    const exactCard = team.find((r) => r.id === aReqExact.request.id)!;
+    expect(exactCard.coverage[0]?.requestedWindowLabel).toBe("13:00–17:00");
+    expect(exactCard.coverage[0]?.availableWorkingNames).toHaveLength(2);
+    expect(exactCard.coverage[0]?.minimumRequired).toBe(2);
+    expect(exactCard.coverage[0]?.isShortStaffed).toBe(false);
+    expect(exactCard.coverage[0]?.warningMessage).toBeNull();
+  });
 });

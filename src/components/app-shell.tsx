@@ -37,6 +37,13 @@ const ROLE_LABELS: Record<OrganizationRole, string> = {
   FIELD_REP: "Field rep",
 };
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "SO";
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
+}
+
 export function AppShell({
   user,
   activeMembership,
@@ -63,26 +70,43 @@ export function AppShell({
     activeMembership.role === "HR_PAYROLL" ||
     activeMembership.role === "MANAGER";
 
-  const navItems = [
-    { href: "/portal", label: "Portal", show: true },
-    { href: "/attendance", label: "Attendance", show: true },
-    { href: "/leave", label: "Leave", show: true },
-    { href: "/attendance/review", label: "Reviews", show: canReviewAttendance },
-    { href: "/employees", label: "Staff", show: true },
-    { href: "/rosters", label: "Rosters", show: canManageRosters },
-    { href: "/schedule", label: "My Schedule", show: true },
+  const groups = [
     {
-      href: "/workplaces",
-      label: "Locations",
-      show: canManageOrg || activeMembership.role === "MANAGER",
+      heading: "Daily operations",
+      items: [
+        { href: "/attendance", label: "Attendance", show: true },
+        { href: "/attendance/review", label: "Reviews", show: canReviewAttendance },
+        { href: "/rosters", label: "Rosters", show: canManageRosters },
+        { href: "/schedule", label: "My Schedule", show: true },
+      ].filter((i) => i.show),
     },
-    { href: "/policies", label: "Attendance Rules", show: true },
-    { href: "/templates", label: "Business Presets", show: canManageOrg },
-    { href: "/invites", label: "Invites", show: canManageOrg },
-    { href: "/employees/import", label: "Import CSV", show: canImport },
-    { href: "/settings", label: "Settings", show: canManageOrg },
-    { href: "/audit", label: "History", show: canViewAudit },
-  ].filter((i) => i.show);
+    {
+      heading: "People & leave",
+      items: [
+        { href: "/portal", label: "Portal", show: true },
+        { href: "/leave", label: "Leave", show: true },
+        { href: "/employees", label: "Staff", show: true },
+        { href: "/invites", label: "Invites", show: canManageOrg },
+        { href: "/employees/import", label: "Import CSV", show: canImport },
+      ].filter((i) => i.show),
+    },
+    {
+      heading: "Configuration",
+      items: [
+        {
+          href: "/workplaces",
+          label: "Locations",
+          show: canManageOrg || activeMembership.role === "MANAGER",
+        },
+        { href: "/policies", label: "Attendance Rules", show: true },
+        { href: "/templates", label: "Business Presets", show: canManageOrg },
+        { href: "/settings", label: "Settings", show: canManageOrg },
+        { href: "/audit", label: "History", show: canViewAudit },
+      ].filter((i) => i.show),
+    },
+  ].filter((g) => g.items.length > 0);
+
+  const flatNavItems = groups.flatMap((g) => g.items);
 
   async function handleOrgSwitch(nextOrgId: string) {
     if (nextOrgId === activeMembership.organizationId) return;
@@ -115,83 +139,48 @@ export function AppShell({
     router.refresh();
   }
 
+  function isActivePath(href: string): boolean {
+    if (href === "/attendance") {
+      return pathname === "/attendance";
+    }
+    return pathname === href || (href !== "/employees" && pathname.startsWith(href));
+  }
+
+  const initials = getInitials(user.displayName);
+
   return (
-    <div className="min-h-screen bg-[var(--surface-subtle)]">
-      <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <button
-              type="button"
-              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
-              aria-expanded={mobileMenuOpen}
-              onClick={() => setMobileMenuOpen((v) => !v)}
-              className="rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 md:hidden"
-            >
-              {mobileMenuOpen ? "Close" : "Menu"}
-            </button>
-
-            <Link
-              href="/employees"
-              className="whitespace-nowrap text-sm font-semibold tracking-tight text-slate-900 sm:text-base"
-            >
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[var(--canvas-bg)] text-[var(--on-surface)]">
+      {/* Persistent Desktop Navy Sidebar (#0A1A2D) */}
+      <aside className="hidden lg:flex lg:w-[248px] lg:shrink-0 lg:flex-col bg-sidebar-navy text-sidebar-on-navy border-r border-sidebar-navy-hover sticky top-0 h-screen">
+        <div className="px-4 py-5 border-b border-sidebar-navy-hover flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-brand-primary flex items-center justify-center text-white font-bold text-sm shrink-0">
+            SO
+          </div>
+          <Link href="/employees" className="min-w-0">
+            <div className="text-sm font-semibold text-sidebar-on-navy leading-tight truncate">
               Staff Operations
-            </Link>
-
-            <div className="hidden min-w-0 items-center gap-2 sm:flex">
-              <label htmlFor="org-switcher" className="sr-only">
-                Active organization
-              </label>
-              <select
-                id="org-switcher"
-                aria-label="Active organization"
-                disabled={switching}
-                value={activeMembership.organizationId}
-                onChange={(e) => void handleOrgSwitch(e.target.value)}
-                className="max-w-[240px] truncate rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-900 focus:border-[var(--accent)] focus:outline-none"
-              >
-                {memberships.map((m) => (
-                  <option key={m.organizationId} value={m.organizationId}>
-                    {m.organizationName} ({ROLE_LABELS[m.role]})
-                  </option>
-                ))}
-              </select>
-              <Link
-                href="/onboarding"
-                className="whitespace-nowrap rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              >
-                + New business
-              </Link>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2.5 text-sm">
-            <div className="hidden text-right leading-tight sm:block">
-              <p className="font-medium text-slate-900">{user.displayName}</p>
-              <p className="text-xs text-slate-500">
-                {ROLE_LABELS[activeMembership.role]}
-                {activeMembership.workplaceName
-                  ? ` · ${activeMembership.workplaceName}`
-                  : ""}
-              </p>
+            <div className="text-[11px] font-medium text-sidebar-muted truncate">
+              {activeMembership.organizationName}
             </div>
-            <button
-              type="button"
-              onClick={() => void handleSignOut()}
-              className="whitespace-nowrap rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:px-3"
-            >
-              Sign out
-            </button>
-          </div>
+          </Link>
         </div>
 
-        {/* Mobile org switcher bar */}
-        <div className="border-t border-slate-100 px-4 py-2 sm:hidden">
+        {/* Active organization switcher */}
+        <div className="px-3 py-4 border-b border-sidebar-navy-hover space-y-2">
+          <label
+            htmlFor="org-switcher"
+            className="block text-[11px] font-semibold uppercase tracking-wide text-sidebar-muted px-1"
+          >
+            Active organization
+          </label>
           <select
-            aria-label="Switch business"
+            id="org-switcher"
+            aria-label="Active organization"
             disabled={switching}
             value={activeMembership.organizationId}
             onChange={(e) => void handleOrgSwitch(e.target.value)}
-            className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900"
+            className="w-full min-h-[40px] rounded-lg bg-sidebar-navy-hover border border-sidebar-muted/30 text-sidebar-on-navy text-xs font-medium px-2.5 focus:outline-none focus:ring-2 focus:ring-teal-accent"
           >
             {memberships.map((m) => (
               <option key={m.organizationId} value={m.organizationId}>
@@ -199,94 +188,267 @@ export function AppShell({
               </option>
             ))}
           </select>
+          <Link
+            href="/onboarding"
+            className="block rounded-lg border border-sidebar-muted/25 px-2.5 py-1.5 text-center text-xs font-medium text-sidebar-muted hover:bg-sidebar-navy-hover hover:text-sidebar-on-navy transition-colors"
+          >
+            + New business
+          </Link>
         </div>
 
-        {/* Desktop navigation */}
         <nav
           aria-label="Primary navigation"
-          className="mx-auto hidden max-w-6xl gap-1 border-t border-slate-100 px-4 py-1.5 sm:px-6 md:flex"
+          className="flex-1 px-2 py-4 flex flex-col gap-5 overflow-y-auto"
         >
-          {navItems.map((item) => {
-            const active =
-              pathname === item.href ||
-              (item.href !== "/employees" && pathname.startsWith(item.href));
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-                  active
-                    ? "bg-teal-50 text-[var(--accent)]"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
-                )}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
+          {groups.map((group) => (
+            <div key={group.heading}>
+              <div className="px-2.5 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted/80">
+                {group.heading}
+              </div>
+              <ul className="flex flex-col gap-0.5">
+                {group.items.map((item) => {
+                  const active = isActivePath(item.href);
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "flex items-center px-2.5 py-2 rounded-lg text-sm font-medium transition-colors border-l-2",
+                          active
+                            ? "bg-sidebar-navy-hover text-sidebar-on-navy border-teal-accent"
+                            : "border-transparent text-sidebar-muted hover:bg-sidebar-navy-hover hover:text-sidebar-on-navy",
+                        )}
+                      >
+                        {item.label}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
         </nav>
 
-        {/* Mobile drawer navigation */}
-        {mobileMenuOpen && (
-          <nav
-            aria-label="Mobile navigation"
-            className="border-t border-slate-100 bg-white px-4 py-3 md:hidden"
-          >
-            <div className="mb-3 border-b border-slate-100 pb-2 text-xs text-slate-600">
-              <p className="font-medium text-slate-900">{user.displayName}</p>
-              <p>
+        <div className="p-3 border-t border-sidebar-navy-hover space-y-3">
+          <div className="flex items-center gap-2.5 px-1">
+            <div className="w-9 h-9 rounded-full bg-brand-primary text-white flex items-center justify-center text-xs font-semibold shrink-0">
+              {initials}
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-sidebar-on-navy truncate">
+                {user.displayName}
+              </p>
+              <p className="text-[11px] text-sidebar-muted truncate">
                 {ROLE_LABELS[activeMembership.role]}
                 {activeMembership.workplaceName
                   ? ` · ${activeMembership.workplaceName}`
                   : ""}
               </p>
             </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {navItems.map((item) => {
-                const active =
-                  pathname === item.href ||
-                  (item.href !== "/employees" && pathname.startsWith(item.href));
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={cn(
-                      "rounded-md px-3 py-2 text-sm font-medium",
-                      active
-                        ? "bg-teal-50 text-[var(--accent)]"
-                        : "text-slate-700 hover:bg-slate-100",
-                    )}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
-              <Link
-                href="/onboarding"
-                onClick={() => setMobileMenuOpen(false)}
-                className="rounded-md border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700"
-              >
-                + New business
-              </Link>
-            </div>
-          </nav>
-        )}
-
-        {switchError && (
-          <div
-            role="alert"
-            className="mx-auto max-w-6xl px-4 pb-3 text-xs text-red-700 sm:px-6"
-          >
-            {switchError}
           </div>
-        )}
-      </header>
+          <button
+            type="button"
+            onClick={() => void handleSignOut()}
+            className="w-full min-h-[36px] rounded-lg border border-sidebar-muted/30 px-3 py-1.5 text-xs font-medium text-sidebar-on-navy hover:bg-sidebar-navy-hover transition-colors"
+          >
+            Sign out
+          </button>
+        </div>
+      </aside>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        {children}
-      </main>
+      {/* Main Column */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top bar — Mobile/Tablet Navy Bar, Desktop Subtle Context Bar */}
+        <header className="sticky top-0 z-20 bg-sidebar-navy text-sidebar-on-navy lg:bg-white/95 lg:text-slate-900 border-b border-sidebar-navy-hover lg:border-outline-soft backdrop-blur">
+          <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4 py-3 lg:px-6">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <button
+                type="button"
+                aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+                aria-expanded={mobileMenuOpen}
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg border border-sidebar-muted/30 px-2.5 text-xs font-semibold text-sidebar-on-navy hover:bg-sidebar-navy-hover lg:hidden"
+              >
+                {mobileMenuOpen ? "Close" : "Menu"}
+              </button>
+              <div className="hidden sm:flex lg:hidden w-8 h-8 rounded-lg bg-brand-primary items-center justify-center text-white font-bold text-xs shrink-0">
+                SO
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold truncate lg:text-slate-900">
+                  {activeMembership.workplaceName ?? activeMembership.organizationName}
+                </p>
+                <p className="text-[11px] text-sidebar-muted lg:text-slate-500 truncate">
+                  {activeMembership.organizationName} · {ROLE_LABELS[activeMembership.role]}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <div className="text-right leading-tight hidden sm:block">
+                <p className="text-xs font-semibold lg:text-slate-900">
+                  {user.displayName}
+                </p>
+                <p className="text-[11px] text-sidebar-muted lg:text-slate-500 tabular-nums">
+                  {new Date().toLocaleDateString("en-IN", {
+                    weekday: "short",
+                    day: "numeric",
+                    month: "short",
+                  })}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="whitespace-nowrap rounded-lg border border-sidebar-muted/30 px-2.5 py-1.5 text-xs font-medium text-sidebar-on-navy hover:bg-sidebar-navy-hover lg:hidden"
+              >
+                Sign out
+              </button>
+            </div>
+          </div>
+
+          {/* Mobile/Tablet Org Switcher */}
+          {memberships.length > 1 && (
+            <div className="border-t border-sidebar-navy-hover px-4 py-2 lg:hidden">
+              <select
+                aria-label="Switch business"
+                disabled={switching}
+                value={activeMembership.organizationId}
+                onChange={(e) => void handleOrgSwitch(e.target.value)}
+                className="w-full min-h-[38px] rounded-lg border border-sidebar-muted/30 bg-sidebar-navy-hover px-2.5 text-xs font-medium text-sidebar-on-navy"
+              >
+                {memberships.map((m) => (
+                  <option key={m.organizationId} value={m.organizationId}>
+                    {m.organizationName} ({ROLE_LABELS[m.role]})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Mobile/Tablet Drawer */}
+          {mobileMenuOpen && (
+            <nav
+              aria-label="Mobile navigation"
+              className="border-t border-sidebar-navy-hover bg-sidebar-navy px-4 py-3 lg:hidden"
+            >
+              <div className="mb-3 border-b border-sidebar-navy-hover pb-2 text-xs text-sidebar-muted">
+                <p className="font-semibold text-sidebar-on-navy">{user.displayName}</p>
+                <p>
+                  {ROLE_LABELS[activeMembership.role]}
+                  {activeMembership.workplaceName
+                    ? ` · ${activeMembership.workplaceName}`
+                    : ""}
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {flatNavItems.map((item) => {
+                  const active = isActivePath(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={cn(
+                        "rounded-lg px-3 py-2.5 text-sm font-medium",
+                        active
+                          ? "bg-sidebar-navy-hover text-teal-accent"
+                          : "text-sidebar-on-navy hover:bg-sidebar-navy-hover",
+                      )}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                })}
+                <Link
+                  href="/onboarding"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="rounded-lg border border-sidebar-muted/30 px-3 py-2.5 text-sm font-medium text-sidebar-muted"
+                >
+                  + New business
+                </Link>
+              </div>
+            </nav>
+          )}
+
+          {switchError && (
+            <div
+              role="alert"
+              className="mx-auto max-w-[1200px] px-4 pb-3 text-xs text-red-300 lg:text-red-700 lg:px-6"
+            >
+              {switchError}
+            </div>
+          )}
+        </header>
+
+        <main className="flex-1 mx-auto w-full max-w-[1200px] px-4 py-5 pb-24 lg:px-6 lg:py-7 lg:pb-10">
+          {children}
+        </main>
+      </div>
+
+      {/* Stitch Mobile Bottom Navigation (phone & small tablet) */}
+      <nav
+        aria-label="Quick mobile navigation"
+        className="fixed bottom-0 left-0 right-0 z-20 grid grid-cols-4 border-t border-outline-soft bg-white px-2 py-1 lg:hidden"
+      >
+        {[
+          { href: "/attendance", label: "Today", icon: "clock" },
+          { href: "/schedule", label: "Schedule", icon: "calendar" },
+          { href: "/leave", label: "Leave", icon: "leave" },
+          { href: "/portal", label: "Me", icon: "user" },
+        ].map((tab) => {
+          const active = isActivePath(tab.href);
+          return (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex min-h-[48px] flex-col items-center justify-center rounded-lg text-[11px] font-semibold transition-colors",
+                active ? "text-brand-primary" : "text-slate-500",
+              )}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-5 w-5 mb-0.5"
+              >
+                {tab.icon === "clock" && (
+                  <>
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 7v5l3 2" />
+                  </>
+                )}
+                {tab.icon === "calendar" && (
+                  <>
+                    <rect x="3" y="4" width="18" height="18" rx="2" />
+                    <path d="M16 2v4M8 2v4M3 10h18" />
+                  </>
+                )}
+                {tab.icon === "leave" && (
+                  <>
+                    <path d="M9 11l3 3L22 4" />
+                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                  </>
+                )}
+                {tab.icon === "user" && (
+                  <>
+                    <circle cx="12" cy="8" r="4" />
+                    <path d="M4 20c1.5-4 14.5-4 16 0" />
+                  </>
+                )}
+              </svg>
+              <span>{tab.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }

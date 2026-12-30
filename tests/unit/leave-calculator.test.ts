@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { calculateDailyAttendance } from "@/modules/attendance/calculator";
 import {
   computeLeaveRequestPreview,
+  evaluateBranchCoverageForDate,
   formatLeaveDays,
   summarizeLeaveBalance,
 } from "@/modules/leave/calculator";
@@ -198,5 +199,115 @@ describe("Phase 7 unit: leave calculator & partial-shift attendance hook", () =>
     expect(result.payableRegularMinutes).toBe(235);
     expect(result.payableOvertimeMinutes).toBe(0);
     expect(result.employeeStatusMessage).toContain("unpaid");
+  });
+
+  it("evaluates half-day branch coverage by actual time window, complementary leave, and exact boundary", () => {
+    const startUtc = localDateTimeToUtc("2027-01-06", "09:00", TZ);
+    const endUtc = localDateTimeToUtc("2027-01-06", "17:00", TZ);
+    const nightStart = localDateTimeToUtc("2027-01-06", "22:00", TZ);
+    const nightEnd = localDateTimeToUtc("2027-01-07", "06:00", TZ);
+
+    const baseShifts = [
+      {
+        employeeId: "emp-a",
+        employeeName: "Ananya Nair",
+        kind: "SHIFT" as const,
+        startAtUtc: startUtc,
+        endAtUtc: endUtc,
+        minimumHeadcount: 2,
+      },
+      {
+        employeeId: "emp-b",
+        employeeName: "Kabir Verma",
+        kind: "SHIFT" as const,
+        startAtUtc: startUtc,
+        endAtUtc: endUtc,
+        minimumHeadcount: 2,
+      },
+      {
+        employeeId: "emp-c",
+        employeeName: "Riya Patel",
+        kind: "SHIFT" as const,
+        startAtUtc: startUtc,
+        endAtUtc: endUtc,
+        minimumHeadcount: 2,
+      },
+      {
+        employeeId: "emp-d",
+        employeeName: "Vikram Rao",
+        kind: "SHIFT" as const,
+        startAtUtc: nightStart,
+        endAtUtc: nightEnd,
+        minimumHeadcount: 1,
+      },
+    ];
+
+    // Case 1: SHORT-STAFFED — Riya already off SECOND_HALF (13:00–17:00), Ananya asks SECOND_HALF.
+    // Vikram (Night 22:00–06:00) must NOT count during 13:00–17:00.
+    // Only Kabir remains (1 < 2 min) -> WARNING!
+    const shortStaffed = evaluateBranchCoverageForDate({
+      date: "2027-01-06",
+      requestedEmployeeId: "emp-a",
+      requestedHalfDaySession: "SECOND_HALF",
+      requesterShift: {
+        startAtUtc: startUtc,
+        endAtUtc: endUtc,
+        startTimeLocal: "09:00",
+        endTimeLocal: "17:00",
+        timezone: TZ,
+        minimumHeadcount: 2,
+      },
+      branchShifts: baseShifts,
+      approvedLeavesForDate: [
+        {
+          employeeId: "emp-c",
+          employeeName: "Riya Patel",
+          halfDaySession: "SECOND_HALF",
+        },
+      ],
+    });
+
+    expect(shortStaffed.requestedWindowLabel).toBe("13:00–17:00");
+    expect(shortStaffed.availableWorkingNames).toEqual(["Kabir Verma"]);
+    expect(shortStaffed.onLeaveNames).toEqual(["Riya Patel"]);
+    expect(shortStaffed.minimumRequired).toBe(2);
+    expect(shortStaffed.isShortStaffed).toBe(true);
+    expect(shortStaffed.warningMessage).toBe(
+      "Short-staffed during 13:00–17:00: only 1 working if approved (minimum 2 required).",
+    );
+
+    // Case 2: EXACT BOUNDARY — Riya is off FIRST_HALF (09:00–13:00), so she IS back for 13:00–17:00!
+    // Kabir + Riya = 2 working === 2 min -> NO WARNING!
+    const exactBoundary = evaluateBranchCoverageForDate({
+      date: "2027-01-06",
+      requestedEmployeeId: "emp-a",
+      requestedHalfDaySession: "SECOND_HALF",
+      requesterShift: {
+        startAtUtc: startUtc,
+        endAtUtc: endUtc,
+        startTimeLocal: "09:00",
+        endTimeLocal: "17:00",
+        timezone: TZ,
+        minimumHeadcount: 2,
+      },
+      branchShifts: baseShifts,
+      approvedLeavesForDate: [
+        {
+          employeeId: "emp-c",
+          employeeName: "Riya Patel",
+          halfDaySession: "FIRST_HALF",
+        },
+      ],
+    });
+
+    expect(exactBoundary.requestedWindowLabel).toBe("13:00–17:00");
+    expect(exactBoundary.availableWorkingNames).toEqual([
+      "Kabir Verma",
+      "Riya Patel",
+    ]);
+    expect(exactBoundary.onLeaveNames).toEqual([]);
+    expect(exactBoundary.minimumRequired).toBe(2);
+    expect(exactBoundary.isShortStaffed).toBe(false);
+    expect(exactBoundary.warningMessage).toBeNull();
   });
 });

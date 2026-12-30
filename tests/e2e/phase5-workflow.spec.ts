@@ -148,7 +148,7 @@ test("Phase 5 E2E: simulated GPS mobile clock-in/out, outside rejection, review 
   await empCtx.setGeolocation({ latitude: 12.98, longitude: 77.6, accuracy: 10 });
   await empPage.getByRole("button", { name: "Clock out" }).click();
   await expect(
-    empPage.getByText("Punch not recorded — outside area"),
+    empPage.getByText("Punch rejected — outside work area"),
   ).toBeVisible();
   await empPage.getByRole("button", { name: "Request location review" }).click();
   await empPage

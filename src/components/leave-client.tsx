@@ -92,9 +92,15 @@ export interface LeaveRequestRow {
   balanceAvailableHundredths: number | null;
   coverage: Array<{
     date: string;
+    requestedWindowLabel?: string;
     scheduledNames: string[];
+    availableWorkingNames?: string[];
     offNames: string[];
     onLeaveNames: string[];
+    minimumRequired?: number;
+    hasPublishedShifts?: boolean;
+    isShortStaffed?: boolean;
+    warningMessage?: string | null;
   }>;
 }
 
@@ -125,31 +131,37 @@ interface PreviewResponse {
 
 const STATUS_BADGE: Record<
   LeaveRequestStatus,
-  { label: string; className: string }
+  { label: string; className: string; dot: string }
 > = {
   PENDING: {
     label: "Awaiting approval",
-    className: "bg-amber-50 text-amber-800 border-amber-200",
+    className: "bg-warn-bg text-warn-text border-warn-dot/25",
+    dot: "bg-warn-dot",
   },
   APPROVED: {
     label: "Approved",
-    className: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    className: "bg-ok-bg text-ok-text border-ok-dot/25",
+    dot: "bg-ok-dot",
   },
   REJECTED: {
     label: "Declined",
-    className: "bg-red-50 text-red-700 border-red-200",
+    className: "bg-err-bg text-err-text border-err-dot/25",
+    dot: "bg-err-dot",
   },
   WITHDRAWN: {
     label: "Withdrawn",
-    className: "bg-slate-100 text-slate-600 border-slate-200",
+    className: "bg-surface-container text-slate-700 border-outline-soft",
+    dot: "bg-slate-400",
   },
   CANCEL_REQUESTED: {
     label: "Cancellation pending",
-    className: "bg-orange-50 text-orange-800 border-orange-200",
+    className: "bg-warn-bg text-warn-text border-warn-dot/25",
+    dot: "bg-warn-dot",
   },
   CANCELLED: {
     label: "Cancelled",
-    className: "bg-slate-100 text-slate-600 border-slate-200",
+    className: "bg-surface-container text-slate-700 border-outline-soft",
+    dot: "bg-slate-400",
   },
 };
 
@@ -781,7 +793,7 @@ export function LeaveClient(props: {
                             {preview.preview.countedDates
                               .map((d) =>
                                 d.shiftName
-                                  ? `${d.date} (${d.shiftName})`
+                                  ? `${d.date} (${d.shiftName} shift)`
                                   : d.date,
                               )
                               .join(", ")}
@@ -1027,30 +1039,73 @@ export function LeaveClient(props: {
                     </p>
                   )}
 
-                  {/* Branch coverage snapshot */}
+                  {/* Branch coverage snapshot with real-data short-staffed warning */}
                   {r.coverage.length > 0 && (
-                    <div className="mt-3 rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs">
-                      <p className="font-medium text-slate-800">
-                        Branch coverage ({r.workplaceName})
-                      </p>
-                      <div className="mt-1.5 space-y-1 text-slate-600">
+                    <div className="mt-3 rounded-lg border border-outline-soft bg-surface-low p-3.5 text-xs space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-semibold text-slate-900">
+                          Branch coverage ({r.workplaceName})
+                        </p>
+                        {r.coverage.some((c) => c.isShortStaffed) && (
+                          <span
+                            role="alert"
+                            className="inline-flex items-center gap-1.5 rounded-md border border-warn-dot/30 bg-warn-bg px-2 py-0.5 font-semibold text-warn-text"
+                          >
+                            <span className="h-1.5 w-1.5 rounded-full bg-warn-dot" aria-hidden="true" />
+                            Short-staffed warning
+                          </span>
+                        )}
+                      </div>
+                      <div className="space-y-2 text-slate-700">
                         {r.coverage.map((c) => (
-                          <div key={c.date}>
-                            <span className="font-medium text-slate-800">{c.date}:</span>{" "}
-                            <span>
-                              Working:{" "}
-                              {c.scheduledNames.length > 0
-                                ? c.scheduledNames.join(", ")
-                                : "None scheduled"}
-                            </span>
-                            {c.offNames.length > 0 && (
-                              <span> · Off: {c.offNames.join(", ")}</span>
-                            )}
-                            {c.onLeaveNames.length > 0 && (
-                              <span className="text-amber-700">
-                                {" "}
-                                · On leave: {c.onLeaveNames.join(", ")}
+                          <div
+                            key={c.date}
+                            className={`rounded-md border p-2.5 ${
+                              c.isShortStaffed
+                                ? "border-warn-dot/30 bg-warn-bg/60"
+                                : "border-outline-soft bg-white"
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold text-slate-900 tabular-nums">
+                                {c.date}
+                                {c.requestedWindowLabel ? (
+                                  <span className="ml-1.5 font-normal text-slate-600">
+                                    · {c.requestedWindowLabel}
+                                  </span>
+                                ) : null}
                               </span>
+                              {c.hasPublishedShifts && (
+                                <span
+                                  data-testid={`coverage-pill-${c.date}`}
+                                  className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                                    c.isShortStaffed
+                                      ? "border-warn-dot/30 bg-warn-bg text-warn-text"
+                                      : "border-ok-dot/25 bg-ok-bg text-ok-text"
+                                  }`}
+                                >
+                                  {(c.availableWorkingNames ?? c.scheduledNames).length} working
+                                  {c.minimumRequired ? ` / ${c.minimumRequired} min` : ""}
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1">
+                              Working:{" "}
+                              {(c.availableWorkingNames ?? c.scheduledNames).length > 0
+                                ? (c.availableWorkingNames ?? c.scheduledNames).join(", ")
+                                : "None scheduled"}
+                              {c.offNames.length > 0 ? ` · Off: ${c.offNames.join(", ")}` : ""}
+                              {c.onLeaveNames.length > 0 ? (
+                                <span className="font-medium text-warn-text">
+                                  {" "}
+                                  · On leave: {c.onLeaveNames.join(", ")}
+                                </span>
+                              ) : null}
+                            </p>
+                            {c.isShortStaffed && c.warningMessage && (
+                              <p className="mt-1 font-semibold text-warn-text">
+                                {c.warningMessage}
+                              </p>
                             )}
                           </div>
                         ))}
