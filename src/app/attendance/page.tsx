@@ -30,6 +30,23 @@ export default async function AttendancePage() {
     .filter(([, enabled]) => enabled)
     .map(([k]) => k);
 
+  const policyObj = state.context?.resolvedPolicy ?? {};
+  const breakMode =
+    typeof policyObj.breakHandlingMode === "string"
+      ? policyObj.breakHandlingMode
+      : "FIXED_DEDUCTION";
+  const fixedBreakMinutes =
+    typeof policyObj.fixedBreakMinutes === "number"
+      ? policyObj.fixedBreakMinutes
+      : 60;
+
+  const openSnap =
+    state.openSession?.policySnapshot &&
+    typeof state.openSession.policySnapshot === "object" &&
+    !Array.isArray(state.openSession.policySnapshot)
+      ? (state.openSession.policySnapshot as Record<string, unknown>)
+      : null;
+
   return (
     <AppShell
       user={{ displayName: ctx.displayName, email: ctx.email }}
@@ -40,6 +57,9 @@ export default async function AttendancePage() {
       <AttendanceClient
         employeeName={state.employee?.fullName ?? null}
         geofenceEnabled={capMap.geofence}
+        breaksEnabled={capMap.breaks}
+        breakHandlingMode={breakMode}
+        fixedBreakMinutes={fixedBreakMinutes}
         workDate={state.context?.workDate ?? new Date().toISOString().slice(0, 10)}
         timezone={state.context?.timezone ?? "Asia/Kolkata"}
         isUnscheduled={state.context?.isUnscheduled ?? true}
@@ -75,10 +95,64 @@ export default async function AttendancePage() {
                 shiftName: state.openSession.shiftRevision?.shiftName ?? null,
                 crossesMidnight:
                   state.openSession.shiftRevision?.crossesMidnight ?? false,
+                breakHandlingMode:
+                  typeof openSnap?.breakHandlingMode === "string"
+                    ? openSnap.breakHandlingMode
+                    : breakMode,
+              }
+            : null
+        }
+        openBreak={
+          state.openBreak
+            ? {
+                startedAt: state.openBreak.startedAt
+                  ? state.openBreak.startedAt.toISOString()
+                  : null,
               }
             : null
         }
         todaySessionStatus={state.todaySession?.status ?? null}
+        dailyRecords={(state.dailyRecords ?? []).map((d) => {
+          const tr =
+            d.trace && typeof d.trace === "object" && !Array.isArray(d.trace)
+              ? (d.trace as Record<string, unknown>)
+              : {};
+          return {
+            id: d.id,
+            sessionId: d.sessionId,
+            workDate: d.workDate.toISOString().slice(0, 10),
+            breakHandlingMode: d.breakHandlingMode,
+            presenceMinutes: d.presenceMinutes,
+            actualBreakMinutes: d.actualBreakMinutes,
+            fixedBreakMinutes: d.fixedBreakMinutes,
+            deductedBreakMinutes: d.deductedBreakMinutes,
+            netWorkingMinutes: d.netWorkingMinutes,
+            isLate: d.isLate,
+            lateMinutes: d.lateMinutes,
+            isEarlyDeparture: d.isEarlyDeparture,
+            earlyDepartureMinutes: d.earlyDepartureMinutes,
+            isMinimumHoursShort: d.isMinimumHoursShort,
+            potentialOvertimeMinutes: d.potentialOvertimeMinutes,
+            approvedOvertimeMinutes: d.approvedOvertimeMinutes,
+            hasUnclosedBreak: d.hasUnclosedBreak,
+            isIncomplete: d.isIncomplete,
+            status: d.status,
+            exceptionReasons: Array.isArray(d.exceptionReasons)
+              ? (d.exceptionReasons as string[])
+              : [],
+            employeeStatusMessage:
+              typeof tr.employeeStatusMessage === "string"
+                ? tr.employeeStatusMessage
+                : null,
+            payableRegularMinutes: d.payableRegularMinutes,
+            payableOvertimeMinutes: d.payableOvertimeMinutes,
+            shiftName:
+              d.shiftRevision?.shiftName ??
+              (typeof tr.shiftName === "string" ? tr.shiftName : null),
+            crossesMidnight:
+              d.shiftRevision?.crossesMidnight ?? Boolean(tr.crossesMidnight),
+          };
+        })}
         history={state.history.map((h) => ({
           id: h.id,
           direction: h.direction,
@@ -104,6 +178,7 @@ export default async function AttendancePage() {
           requestType: r.requestType,
           workDate: r.workDate.toISOString().slice(0, 10),
           status: r.status,
+          requestedMinutes: r.requestedMinutes,
           employeeNote: r.employeeNote,
           decisionNote: r.decisionNote,
           reviewedBy: r.reviewedBy

@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { formatDurationMinutes } from "@/modules/attendance/calculator";
 
 interface WorkplaceSummary {
   id: string;
@@ -36,15 +37,47 @@ interface ReviewItem {
   requestType: string;
   workDate: string;
   status: "PENDING" | "APPROVED" | "REJECTED";
+  requestedMinutes: number | null;
   employeeNote: string;
   decisionNote: string | null;
   reviewedBy?: { displayName: string } | null;
   createdAt: string;
 }
 
+interface DailySummaryItem {
+  id: string;
+  sessionId: string;
+  workDate: string;
+  breakHandlingMode: string;
+  presenceMinutes: number;
+  actualBreakMinutes: number;
+  fixedBreakMinutes: number;
+  deductedBreakMinutes: number;
+  netWorkingMinutes: number;
+  isLate: boolean;
+  lateMinutes: number;
+  isEarlyDeparture: boolean;
+  earlyDepartureMinutes: number;
+  isMinimumHoursShort: boolean;
+  potentialOvertimeMinutes: number;
+  approvedOvertimeMinutes: number;
+  hasUnclosedBreak: boolean;
+  isIncomplete: boolean;
+  status: "OPEN" | "FINAL" | "INCOMPLETE" | "NEEDS_REVIEW";
+  exceptionReasons: string[];
+  employeeStatusMessage: string | null;
+  payableRegularMinutes: number;
+  payableOvertimeMinutes: number;
+  shiftName: string | null;
+  crossesMidnight: boolean;
+}
+
 export interface AttendanceClientProps {
   employeeName: string | null;
   geofenceEnabled: boolean;
+  breaksEnabled: boolean;
+  breakHandlingMode: string;
+  fixedBreakMinutes: number;
   workDate: string;
   timezone: string;
   isUnscheduled: boolean;
@@ -65,8 +98,11 @@ export interface AttendanceClientProps {
     workplaceName: string;
     shiftName: string | null;
     crossesMidnight: boolean;
+    breakHandlingMode: string;
   } | null;
+  openBreak: { startedAt: string | null } | null;
   todaySessionStatus: string | null;
+  dailyRecords: DailySummaryItem[];
   history: PunchHistoryItem[];
   reviews: ReviewItem[];
 }
@@ -82,6 +118,14 @@ const REQUEST_LABELS: Record<string, string> = {
   MISSED_CLOCK_OUT: "Missed clock-out",
   LOCATION_REVIEW: "Location issue",
   UNSCHEDULED_PUNCH: "Unscheduled punch",
+  BREAK_CORRECTION: "Break correction",
+  OVERTIME_APPROVAL: "Overtime approval",
+};
+
+const BREAK_MODE_LABELS: Record<string, string> = {
+  FIXED_DEDUCTION: "Fixed lunch deduction",
+  ACTUAL_PUNCHES: "Actual break punches",
+  GREATER_OF_FIXED_OR_ACTUAL: "Higher of fixed or actual",
 };
 
 function makeEventId(): string {
@@ -126,6 +170,7 @@ function captureBrowserLocation(): Promise<{
 export function AttendanceClient(props: AttendanceClientProps) {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
+  const [breakBusy, setBreakBusy] = useState(false);
   const [result, setResult] = useState<{
     punchStatus: "RECORDED" | "REJECTED" | "NEEDS_REVIEW";
     reason: string;
@@ -133,16 +178,23 @@ export function AttendanceClient(props: AttendanceClientProps) {
     deduplicated?: boolean;
     eventId?: string;
   } | null>(null);
+  const [breakNotice, setBreakNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Missed punch / location review form
+  // Missed punch / location / break / overtime request form
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [reqType, setReqType] = useState<
-    "MISSED_CLOCK_IN" | "MISSED_CLOCK_OUT" | "LOCATION_REVIEW"
+    | "MISSED_CLOCK_IN"
+    | "MISSED_CLOCK_OUT"
+    | "LOCATION_REVIEW"
+    | "BREAK_CORRECTION"
+    | "OVERTIME_APPROVAL"
   >("LOCATION_REVIEW");
   const [reqDate, setReqDate] = useState(props.workDate);
+  const [reqMinutes, setReqMinutes] = useState("");
   const [reqNote, setReqNote] = useState("");
   const [reqPunchId, setReqPunchId] = useState<string | null>(null);
+  const [reqSessionId, setReqSessionId] = useState<string | null>(null);
   const [reqSubmitting, setReqSubmitting] = useState(false);
   const [reqNotice, setReqNotice] = useState<string | null>(null);
 
@@ -161,12 +213,20 @@ export function AttendanceClient(props: AttendanceClientProps) {
   const nextDirection: "CLOCK_IN" | "CLOCK_OUT" = props.openSession
     ? "CLOCK_OUT"
     : "CLOCK_IN";
+  const activeBreakMode =
+    props.openSession?.breakHandlingMode ?? props.breakHandlingMode;
+  const usesActualBreaks =
+    props.breaksEnabled &&
+    (activeBreakMode === "ACTUAL_PUNCHES" ||
+      activeBreakMode === "GREATER_OF_FIXED_OR_ACTUAL");
+  const todayDaily = props.dailyRecords[0] ?? null;
 
   async function handlePunch() {
     if (submitting) return;
     setSubmitting(true);
     setError(null);
     setResult(null);
+    setBreakNotice(null);
     try {
       const clientEventId = makeEventId();
       const loc = await captureBrowserLocation();
@@ -220,19 +280,58 @@ export function AttendanceClient(props: AttendanceClientProps) {
     }
   }
 
+  async function handleBreak(eventType: "BREAK_START" | "BREAK_END") {
+    if (breakBusy) return;
+    setBreakBusy(true);
+    setError(null);
+    setBreakNotice(null);
+    try {
+      const res = await fetch("/api/v1/attendance/break", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          clientEventId: makeEventId(),
+          eventType,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        setError(body.error?.message ?? "Could not record break.");
+        return;
+      }
+      setBreakNotice(
+        eventType === "BREAK_START"
+          ? "Break started. Tap End break when you return."
+          : "Break ended. Welcome back!",
+      );
+      router.refresh();
+    } finally {
+      setBreakBusy(false);
+    }
+  }
+
   async function handleReviewSubmit(e: FormEvent) {
     e.preventDefault();
     setReqSubmitting(true);
     setError(null);
     setReqNotice(null);
     try {
+      const parsedMinutes =
+        reqMinutes.trim() !== "" ? Number(reqMinutes) : null;
       const res = await fetch("/api/v1/attendance/requests", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           requestType: reqType,
           workDate: reqDate,
+          requestedMinutes:
+            parsedMinutes !== null && Number.isFinite(parsedMinutes)
+              ? parsedMinutes
+              : null,
           punchEventId: reqPunchId,
+          sessionId: reqSessionId ?? props.openSession?.id ?? null,
           employeeNote: reqNote.trim(),
         }),
       });
@@ -244,7 +343,9 @@ export function AttendanceClient(props: AttendanceClientProps) {
         return;
       }
       setReqNote("");
+      setReqMinutes("");
       setReqPunchId(null);
+      setReqSessionId(null);
       setShowReviewForm(false);
       setReqNotice("Request sent to your manager for review.");
       router.refresh();
@@ -253,6 +354,16 @@ export function AttendanceClient(props: AttendanceClientProps) {
     }
   }
 
+  const badgeLabel = props.openBreak
+    ? "On break"
+    : props.openSession
+      ? "Clocked in"
+      : props.todaySessionStatus === "CLOSED"
+        ? "Shift complete"
+        : props.todaySessionStatus === "NEEDS_REVIEW"
+          ? "Waiting for review"
+          : "Not clocked in";
+
   return (
     <div className="mx-auto max-w-xl space-y-5">
       <div>
@@ -260,7 +371,7 @@ export function AttendanceClient(props: AttendanceClientProps) {
           Attendance
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Hi {props.employeeName}. Tap the button below to record your shift at{" "}
+          Hi {props.employeeName}. Record your shift and breaks at{" "}
           <span className="font-medium text-slate-800">
             {props.scheduledWorkplace.name}
           </span>
@@ -292,23 +403,26 @@ export function AttendanceClient(props: AttendanceClientProps) {
             )}
           </div>
           <span
-            className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-              props.openSession
-                ? "bg-emerald-100 text-emerald-800"
-                : props.todaySessionStatus === "CLOSED"
-                  ? "bg-slate-100 text-slate-700"
-                  : "bg-teal-50 text-teal-800"
+            className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${
+              props.openBreak
+                ? "bg-amber-100 text-amber-900"
+                : props.openSession
+                  ? "bg-emerald-100 text-emerald-800"
+                  : props.todaySessionStatus === "CLOSED"
+                    ? "bg-slate-100 text-slate-700"
+                    : "bg-teal-50 text-teal-800"
             }`}
           >
-            {props.openSession
-              ? "Clocked in"
-              : props.todaySessionStatus === "CLOSED"
-                ? "Shift complete"
-                : props.todaySessionStatus === "NEEDS_REVIEW"
-                  ? "Pending review"
-                  : "Not clocked in"}
+            {badgeLabel}
           </span>
         </div>
+
+        {/* Plain-language status message from daily record */}
+        {todayDaily?.employeeStatusMessage && (
+          <p className="mt-3 rounded-md bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700">
+            {todayDaily.employeeStatusMessage}
+          </p>
+        )}
 
         <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
           <p>
@@ -320,18 +434,22 @@ export function AttendanceClient(props: AttendanceClientProps) {
             </span>{" "}
             ({props.scheduledWorkplace.geofenceRadiusMeters} m radius)
           </p>
-          {props.openSession?.clockInAt && (
-            <p className="mt-0.5">
-              Clocked in at{" "}
-              <span className="font-medium text-slate-800">
-                {new Date(props.openSession.clockInAt).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </span>
-              {props.openSession.crossesMidnight
-                ? " · Overnight clock-out will attach to this shift."
-                : ""}
+          <p className="mt-0.5">
+            Break rule:{" "}
+            <span className="font-medium text-slate-800">
+              {BREAK_MODE_LABELS[activeBreakMode] ?? activeBreakMode}
+            </span>
+            {activeBreakMode === "FIXED_DEDUCTION"
+              ? ` (${props.fixedBreakMinutes}m deducted automatically — no break punch needed)`
+              : ""}
+          </p>
+          {props.openBreak?.startedAt && (
+            <p className="mt-0.5 font-medium text-amber-800">
+              Break started at{" "}
+              {new Date(props.openBreak.startedAt).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
             </p>
           )}
           {props.alternateWorkplaces.length > 0 && (
@@ -353,32 +471,57 @@ export function AttendanceClient(props: AttendanceClientProps) {
         {!props.geofenceEnabled && (
           <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
             Location check-in is currently turned off in Settings. You can still
-            view your history or send a missed-punch request.
+            view your history or send a review request.
           </p>
         )}
 
-        <button
-          type="button"
-          disabled={submitting || !props.geofenceEnabled}
-          onClick={() => void handlePunch()}
-          className={`mt-5 w-full rounded-lg px-4 py-3.5 text-base font-semibold text-white shadow-sm transition disabled:cursor-not-allowed disabled:opacity-55 ${
-            nextDirection === "CLOCK_OUT"
-              ? "bg-slate-900 hover:bg-slate-800"
-              : "bg-[var(--accent)] hover:bg-teal-800"
-          }`}
-        >
-          {submitting
-            ? "Checking location..."
-            : nextDirection === "CLOCK_OUT"
-              ? "Clock out"
-              : "Clock in"}
-        </button>
+        <div className="mt-5 flex flex-col gap-2.5">
+          <button
+            type="button"
+            disabled={submitting || !props.geofenceEnabled}
+            onClick={() => void handlePunch()}
+            className={`w-full rounded-lg px-4 py-3.5 text-base font-semibold text-white shadow-sm transition disabled:cursor-not-allowed disabled:opacity-55 ${
+              nextDirection === "CLOCK_OUT"
+                ? "bg-slate-900 hover:bg-slate-800"
+                : "bg-[var(--accent)] hover:bg-teal-800"
+            }`}
+          >
+            {submitting
+              ? "Checking location..."
+              : nextDirection === "CLOCK_OUT"
+                ? "Clock out"
+                : "Clock in"}
+          </button>
+
+          {props.openSession && usesActualBreaks && (
+            <button
+              type="button"
+              disabled={breakBusy}
+              onClick={() =>
+                void handleBreak(props.openBreak ? "BREAK_END" : "BREAK_START")
+              }
+              className="w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-55"
+            >
+              {breakBusy
+                ? "Saving break..."
+                : props.openBreak
+                  ? "End break"
+                  : "Start break"}
+            </button>
+          )}
+        </div>
+
         <p className="mt-2 text-center text-xs text-slate-500">
           Your browser will ask for your current location when you tap{" "}
           {nextDirection === "CLOCK_OUT" ? "Clock out" : "Clock in"}.
         </p>
 
-        {/* Punch Result Banner */}
+        {breakNotice && (
+          <div className="mt-4 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-900">
+            {breakNotice}
+          </div>
+        )}
+
         {result && (
           <div
             role="status"
@@ -428,15 +571,118 @@ export function AttendanceClient(props: AttendanceClientProps) {
         )}
       </div>
 
-      {/* Missed punch / location review toggle */}
+      {/* Daily Working Hours Breakdown */}
+      {props.dailyRecords.length > 0 && (
+        <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+          <h2 className="text-sm font-semibold text-slate-900">
+            Your daily working hours
+          </h2>
+          <div className="mt-3 space-y-3">
+            {props.dailyRecords.map((d) => (
+              <div
+                key={d.id}
+                className="rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-semibold text-slate-900">
+                      {d.workDate}
+                    </span>
+                    <span className="ml-1.5 text-slate-500">
+                      {d.shiftName ?? "Unscheduled"}
+                      {d.crossesMidnight ? " (overnight)" : ""}
+                    </span>
+                  </div>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      d.status === "FINAL"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : d.status === "OPEN"
+                          ? "bg-teal-100 text-teal-800"
+                          : "bg-amber-100 text-amber-900"
+                    }`}
+                  >
+                    {d.status === "FINAL"
+                      ? "Final"
+                      : d.status === "OPEN"
+                        ? "In progress"
+                        : "Needs review — not final"}
+                  </span>
+                </div>
+
+                {d.employeeStatusMessage && (
+                  <p className="mt-1 font-medium text-slate-700">
+                    {d.employeeStatusMessage}
+                  </p>
+                )}
+
+                <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded bg-white px-2 py-1.5">
+                    <p className="text-[10px] text-slate-500">At work</p>
+                    <p className="font-semibold text-slate-900">
+                      {d.isIncomplete
+                        ? "—"
+                        : formatDurationMinutes(d.presenceMinutes)}
+                    </p>
+                  </div>
+                  <div className="rounded bg-white px-2 py-1.5">
+                    <p className="text-[10px] text-slate-500">Break</p>
+                    <p className="font-semibold text-slate-900">
+                      {d.isIncomplete
+                        ? "—"
+                        : formatDurationMinutes(d.deductedBreakMinutes)}
+                    </p>
+                  </div>
+                  <div className="rounded bg-white px-2 py-1.5">
+                    <p className="text-[10px] text-slate-500">Net work</p>
+                    <p className="font-semibold text-teal-800">
+                      {d.isIncomplete
+                        ? "—"
+                        : formatDurationMinutes(d.netWorkingMinutes)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
+                  <span className="rounded bg-slate-200 px-1.5 py-0.5 text-slate-700">
+                    {BREAK_MODE_LABELS[d.breakHandlingMode] ?? d.breakHandlingMode}
+                  </span>
+                  {d.isLate && (
+                    <span className="rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-900">
+                      Late {d.lateMinutes}m
+                    </span>
+                  )}
+                  {d.isEarlyDeparture && (
+                    <span className="rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-900">
+                      Left {d.earlyDepartureMinutes}m early
+                    </span>
+                  )}
+                  {d.potentialOvertimeMinutes > 0 && (
+                    <span className="rounded bg-blue-50 px-1.5 py-0.5 font-medium text-blue-800">
+                      OT candidate: {formatDurationMinutes(d.potentialOvertimeMinutes)}
+                    </span>
+                  )}
+                  {d.approvedOvertimeMinutes > 0 && (
+                    <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-medium text-emerald-800">
+                      Approved OT: {formatDurationMinutes(d.approvedOvertimeMinutes)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Request review / correction / overtime */}
       <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">
-              Missed a punch or had a GPS issue?
+              Need a correction or overtime approval?
             </h2>
             <p className="text-xs text-slate-600">
-              Send a quick note for your manager to review.
+              Request review for a missed punch, break fix, GPS issue, or overtime.
             </p>
           </div>
           <button
@@ -459,7 +705,7 @@ export function AttendanceClient(props: AttendanceClientProps) {
                   htmlFor="req-type"
                   className="block text-xs font-medium text-slate-700"
                 >
-                  What happened?
+                  What do you need?
                 </label>
                 <select
                   id="req-type"
@@ -469,7 +715,9 @@ export function AttendanceClient(props: AttendanceClientProps) {
                       e.target.value as
                         | "MISSED_CLOCK_IN"
                         | "MISSED_CLOCK_OUT"
-                        | "LOCATION_REVIEW",
+                        | "LOCATION_REVIEW"
+                        | "BREAK_CORRECTION"
+                        | "OVERTIME_APPROVAL",
                     )
                   }
                   className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
@@ -477,6 +725,8 @@ export function AttendanceClient(props: AttendanceClientProps) {
                   <option value="LOCATION_REVIEW">Location issue</option>
                   <option value="MISSED_CLOCK_IN">Missed clock-in</option>
                   <option value="MISSED_CLOCK_OUT">Missed clock-out</option>
+                  <option value="BREAK_CORRECTION">Break correction</option>
+                  <option value="OVERTIME_APPROVAL">Overtime approval</option>
                 </select>
               </div>
               <div>
@@ -496,6 +746,29 @@ export function AttendanceClient(props: AttendanceClientProps) {
                 />
               </div>
             </div>
+            {(reqType === "BREAK_CORRECTION" ||
+              reqType === "OVERTIME_APPROVAL") && (
+              <div>
+                <label
+                  htmlFor="req-minutes"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  {reqType === "BREAK_CORRECTION"
+                    ? "Total break minutes"
+                    : "Overtime minutes requested"}
+                </label>
+                <input
+                  id="req-minutes"
+                  type="number"
+                  min={0}
+                  max={720}
+                  placeholder={reqType === "BREAK_CORRECTION" ? "e.g. 30" : "e.g. 60"}
+                  value={reqMinutes}
+                  onChange={(e) => setReqMinutes(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+            )}
             <div>
               <label
                 htmlFor="req-note"
@@ -507,7 +780,7 @@ export function AttendanceClient(props: AttendanceClientProps) {
                 id="req-note"
                 required
                 rows={2}
-                placeholder="e.g. Phone GPS lost signal inside the back stockroom."
+                placeholder="e.g. Stayed late to close the evening rush."
                 value={reqNote}
                 onChange={(e) => setReqNote(e.target.value)}
                 className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
@@ -534,6 +807,7 @@ export function AttendanceClient(props: AttendanceClientProps) {
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium text-slate-900">
                     {REQUEST_LABELS[r.requestType] ?? r.requestType} · {r.workDate}
+                    {r.requestedMinutes !== null ? ` (${r.requestedMinutes}m)` : ""}
                   </span>
                   <span
                     className={`rounded-full px-2 py-0.5 font-medium ${
@@ -595,9 +869,7 @@ export function AttendanceClient(props: AttendanceClientProps) {
                 <p className="mt-0.5 text-slate-400">
                   Work date {h.workDate}
                   {h.matchedWorkplace ? ` · ${h.matchedWorkplace.name}` : ""}
-                  {h.distanceMeters !== null
-                    ? ` · ${h.distanceMeters} m`
-                    : ""}
+                  {h.distanceMeters !== null ? ` · ${h.distanceMeters} m` : ""}
                   {h.accuracyMeters !== null
                     ? ` (±${Math.round(h.accuracyMeters)} m)`
                     : ""}
