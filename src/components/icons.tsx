@@ -256,3 +256,12 @@ export function IconBuilding(props: IconProps) {
     </Base>
   );
 }
+
+export function IconSearch(props: IconProps) {
+  return (
+    <Base {...props}>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </Base>
+  );
+}

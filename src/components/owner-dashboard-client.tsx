@@ -134,7 +134,7 @@ const SHIFT_STATUS_META: Record<
   EXPECTED: {
     label: "Expected",
     dot: "bg-[#4fd1c5]",
-    badge: "bg-teal-400/15 text-teal-100 border-teal-300/25",
+    badge: "bg-teal-400/15 text-teal-100 border-[#A5B4FC]/25",
   },
   ON_LEAVE: {
     label: "On leave",
@@ -431,7 +431,7 @@ export function OwnerDashboardClient(props: OwnerDashboardClientProps) {
                     ? "Who’s on shift today"
                     : `${filteredBranches[0]?.name ?? "Branch"} today`}
                 </h2>
-                <span className="text-xs text-[#9cb5b1] tnum">
+                <span className="text-xs text-[#C7D2FE] tnum">
                   {filteredShifts.length} scheduled &amp; active entries
                 </span>
               </div>
@@ -463,7 +463,7 @@ export function OwnerDashboardClient(props: OwnerDashboardClientProps) {
               <p className="text-sm font-semibold text-white">
                 No shifts published for today
               </p>
-              <p className="mt-1 text-xs text-[#9cb5b1]">
+              <p className="mt-1 text-xs text-[#C7D2FE]">
                 Publish today&apos;s roster so your team appears here live.
               </p>
               <Link
@@ -491,7 +491,7 @@ export function OwnerDashboardClient(props: OwnerDashboardClientProps) {
                         <p className="text-[14px] font-semibold text-white truncate">
                           {row.employeeName}
                         </p>
-                        <p className="text-[11px] text-[#9cb5b1] truncate">
+                        <p className="text-[11px] text-[#C7D2FE] truncate">
                           {row.workplaceName} · {row.shiftName}
                           {row.statusDetail ? ` · ${row.statusDetail}` : ""}
                         </p>
@@ -528,7 +528,7 @@ export function OwnerDashboardClient(props: OwnerDashboardClientProps) {
             </ul>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.09] pt-3 text-xs text-[#9cb5b1]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.09] pt-3 text-xs text-[#C7D2FE]">
             <span className="tnum">
               {props.staffCount} active staff · Setup {props.setupDoneCount}/{props.setupTotalCount}
             </span>

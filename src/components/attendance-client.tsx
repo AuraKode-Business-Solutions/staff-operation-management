@@ -519,17 +519,17 @@ export function AttendanceClient(props: AttendanceClientProps) {
         </section>
       )}
 
-      {/* Signature Smoked-Glass Focal Shift & Punch Card */}
-      <div className="smoked-glass-focal rounded-[var(--radius-bento)] overflow-hidden text-[#f1f6f5]">
+      {/* Signature KK Executive Indigo Focal Shift & Punch Card */}
+      <div className="keka-focal rounded-[14px] overflow-hidden text-white">
         <div className="p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#7dd3c8] tnum">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-indigo-200 tnum">
                 {props.openSession
                   ? `Active shift · ${props.openSession.workDate}`
                   : `Today · ${props.workDate}`}
               </p>
-              <p className="mt-1 text-[15px] font-medium text-[#d4e5e2]">
+              <p className="mt-1 text-[15px] font-medium text-indigo-100">
                 {props.openSession
                   ? props.openSession.shiftName ?? "Open shift"
                   : props.shift?.shiftName ??
@@ -556,7 +556,7 @@ export function AttendanceClient(props: AttendanceClientProps) {
                       ? "border-white/20 bg-white/10 text-[#d0dedc]"
                       : props.todaySessionStatus === "NEEDS_REVIEW"
                         ? "border-amber-300/30 bg-amber-400/15 text-amber-200"
-                        : "border-teal-300/30 bg-teal-400/15 text-teal-100"
+                        : "border-indigo-300/35 bg-indigo-400/20 text-indigo-100"
               }`}
             >
               <span
@@ -567,7 +567,7 @@ export function AttendanceClient(props: AttendanceClientProps) {
                       ? "bg-[#34d399] shadow-[0_0_8px_rgba(52,211,153,0.7)]"
                       : props.todaySessionStatus === "CLOSED"
                         ? "bg-white/50"
-                        : "bg-[#4fd1c5]"
+                        : "bg-indigo-200"
                 }`}
                 aria-hidden="true"
               />
@@ -601,8 +601,8 @@ export function AttendanceClient(props: AttendanceClientProps) {
               onClick={() => void handlePunch()}
               className={`shell-focus w-full min-h-[56px] rounded-[var(--radius-control)] px-4 py-3.5 text-[16px] font-semibold transition-all active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-55 ${
                 nextDirection === "CLOCK_OUT"
-                  ? "bg-white text-[#0b2023] hover:bg-[#e8f2f0] shadow-[0_6px_18px_-10px_rgba(0,0,0,0.45)]"
-                  : "bg-[#14b8a6] text-[#042320] hover:bg-[#2dd4bf] shadow-[0_6px_20px_-8px_rgba(20,184,166,0.55)]"
+                  ? "bg-white text-[#1E1B4B] hover:bg-indigo-50 shadow-[0_6px_18px_-10px_rgba(0,0,0,0.45)]"
+                  : "bg-[#6366F1] text-white hover:bg-[#4F46E5] shadow-[0_6px_20px_-8px_rgba(99,102,241,0.65)]"
               }`}
             >
               {submitting
@@ -630,7 +630,7 @@ export function AttendanceClient(props: AttendanceClientProps) {
             )}
           </div>
 
-          <p className="mt-2.5 text-center text-[11px] text-[#9cb5b1]">
+          <p className="mt-2.5 text-center text-[11px] text-indigo-200">
             Location is checked only when you tap{" "}
             {nextDirection === "CLOCK_OUT" ? "Clock out" : "Clock in"}.
           </p>
@@ -659,19 +659,19 @@ export function AttendanceClient(props: AttendanceClientProps) {
         {/* Hairline translucent metadata footer */}
         <dl className="divide-y divide-white/[0.09] border-t border-white/[0.11] bg-black/15 text-xs">
           <div className="flex items-center justify-between gap-3 px-5 py-2.5">
-            <dt className="text-[#9cb5b1] font-medium">Check-in area</dt>
+            <dt className="text-indigo-200 font-medium">Check-in area</dt>
             <dd className="text-right font-semibold text-white tnum">
               {props.openSession
                 ? props.openSession.workplaceName
                 : props.scheduledWorkplace.name}{" "}
-              <span className="font-normal text-[#9cb5b1]">
+              <span className="font-normal text-indigo-200">
                 ({props.scheduledWorkplace.geofenceRadiusMeters} m)
               </span>
             </dd>
           </div>
           <div className="flex items-center justify-between gap-3 px-5 py-2.5">
-            <dt className="text-[#9cb5b1] font-medium">Break rule</dt>
-            <dd className="text-right font-medium text-[#e4efed] tnum">
+            <dt className="text-indigo-200 font-medium">Break rule</dt>
+            <dd className="text-right font-medium text-indigo-50 tnum">
               {BREAK_MODE_LABELS[activeBreakMode] ?? activeBreakMode}
               {activeBreakMode === "FIXED_DEDUCTION" ? ` (${props.fixedBreakMinutes}m auto)` : ""}
             </dd>
@@ -689,7 +689,7 @@ export function AttendanceClient(props: AttendanceClientProps) {
           )}
           {props.alternateWorkplaces.length > 0 && (
             <div className="flex items-center justify-between gap-3 px-5 py-2.5">
-              <dt className="text-[#9cb5b1] font-medium">Also approved</dt>
+              <dt className="text-[#C7D2FE] font-medium">Also approved</dt>
               <dd className="text-right text-[#d0dedc] tnum">
                 {props.alternateWorkplaces.map((a) => `${a.name} (${a.geofenceRadiusMeters} m)`).join(", ")}
               </dd>

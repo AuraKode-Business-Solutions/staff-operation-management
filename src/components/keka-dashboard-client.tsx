@@ -23,12 +23,12 @@ import {
 } from "@/components/icons";
 
 const AVATAR_PALETTES = [
-  "bg-[#E7F3EF] text-[#0D5C4B] border-[#B4D8CC]",
-  "bg-[#FDF1E8] text-[#B45309] border-[#F4CEB2]",
-  "bg-[#ECFEFF] text-[#0E7490] border-[#A5E4EE]",
-  "bg-[#F3F4EE] text-[#3F6212] border-[#CBE0B5]",
-  "bg-[#F7EEF1] text-[#881337] border-[#E7C4CF]",
-  "bg-[#EEF2F1] text-[#1F4A42] border-[#C1D5CF]",
+  "bg-[#EEF2FF] text-[#4338CA] border-[#C7D2FE]",
+  "bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]",
+  "bg-[#FFF7ED] text-[#C2410C] border-[#FED7AA]",
+  "bg-[#F0F9FF] text-[#0369A1] border-[#BAE6FD]",
+  "bg-[#FDF2F8] text-[#BE185D] border-[#FBCFE8]",
+  "bg-[#F5F3FF] text-[#6D28D9] border-[#DDD6FE]",
 ];
 
 function avatarTone(name: string): string {
@@ -50,33 +50,33 @@ const STATE_BADGE: Record<
 > = {
   WORKING: {
     label: "Working",
-    dot: "bg-[#16A34A]",
-    pill: "bg-[#ECFDF3] text-[#14532D] border-[#A7E4BC]",
+    dot: "bg-[#10B981]",
+    pill: "bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]",
   },
   ON_BREAK: {
     label: "On break",
-    dot: "bg-[#D97706]",
+    dot: "bg-[#F59E0B]",
     pill: "bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]",
   },
   SCHEDULED: {
     label: "Scheduled",
-    dot: "bg-[#0E7490]",
-    pill: "bg-[#ECFEFF] text-[#155E75] border-[#A5E4EE]",
+    dot: "bg-[#0EA5E9]",
+    pill: "bg-[#F0F9FF] text-[#075985] border-[#BAE6FD]",
   },
   ON_LEAVE: {
     label: "On leave",
-    dot: "bg-[#D96B27]",
-    pill: "bg-[#FDF1E8] text-[#9A4410] border-[#F4CEB2]",
+    dot: "bg-[#F97316]",
+    pill: "bg-[#FFF7ED] text-[#9A3412] border-[#FED7AA]",
   },
   COMPLETE: {
     label: "Complete",
-    dot: "bg-[#0D5C4B]",
-    pill: "bg-[#E7F3EF] text-[#094437] border-[#B4D8CC]",
+    dot: "bg-[#6B7280]",
+    pill: "bg-[#F3F4F6] text-[#374151] border-[#E5E7EB]",
   },
   OFF: {
     label: "Day off",
     dot: "bg-[#9CA3AF]",
-    pill: "bg-[#F7F9F8] text-[#64756F] border-[#E2E8E4]",
+    pill: "bg-[#F9FAFB] text-[#6B7280] border-[#E5E7EB]",
   },
 };
 
@@ -221,10 +221,10 @@ export function KekaDashboardClient({
   );
 
   const donutSegments = [
-    { label: "Working", count: counts.working, color: "#16A34A" },
-    { label: "Scheduled", count: counts.expected, color: "#0E7490" },
-    { label: "On leave", count: counts.onLeave, color: "#D96B27" },
-    { label: "Complete", count: counts.complete, color: "#0D5C4B" },
+    { label: "Working", count: counts.working, color: "#10B981" },
+    { label: "Scheduled", count: counts.expected, color: "#0EA5E9" },
+    { label: "On leave", count: counts.onLeave, color: "#F97316" },
+    { label: "Complete", count: counts.complete, color: "#4F46E5" },
   ];
 
   const hourNum = Math.floor(data.currentTimeMinutes / 60);
@@ -310,8 +310,8 @@ export function KekaDashboardClient({
                 className={cn(
                   "rounded-[7px] px-2.5 py-1.5 font-semibold transition-all",
                   branchFilter === "ALL"
-                    ? "bg-[#0D5C4B] text-white shadow-sm"
-                    : "text-[#43544E] hover:text-[#12201C]",
+                    ? "bg-[#4F46E5] text-white shadow-sm"
+                    : "text-[#4B5563] hover:text-[#111827]",
                 )}
               >
                 All ({data.branches.length})
@@ -325,8 +325,8 @@ export function KekaDashboardClient({
                   className={cn(
                     "rounded-[7px] px-2.5 py-1.5 font-semibold transition-all whitespace-nowrap",
                     branchFilter === b.id
-                      ? "bg-[#0D5C4B] text-white shadow-sm"
-                      : "text-[#43544E] hover:text-[#12201C]",
+                      ? "bg-[#4F46E5] text-white shadow-sm"
+                      : "text-[#4B5563] hover:text-[#111827]",
                   )}
                 >
                   {b.name}
@@ -337,15 +337,15 @@ export function KekaDashboardClient({
 
           <Link
             href="/rosters"
-            className="inline-flex h-[36px] items-center gap-1.5 rounded-[9px] border border-[#C7D1CB] bg-white px-3.5 text-[12px] font-semibold text-[#12201C] hover:bg-[#F7F9F8] transition-colors whitespace-nowrap"
+            className="inline-flex h-[36px] items-center gap-1.5 rounded-[9px] border border-[#D1D5E2] bg-white px-3.5 text-[12px] font-semibold text-[#111827] hover:bg-[#F8F9FC] transition-colors whitespace-nowrap"
           >
-            <IconCalendar size={14} className="text-[#0D5C4B]" />
+            <IconCalendar size={14} className="text-[#4F46E5]" />
             Publish roster
           </Link>
           {!data.isManager && (
             <Link
               href="/employees"
-              className="inline-flex h-[36px] items-center gap-1.5 rounded-[9px] bg-[#0D5C4B] px-3.5 text-[12px] font-semibold text-white hover:bg-[#094437] shadow-[0_2px_8px_rgba(13,92,75,0.28)] transition-colors whitespace-nowrap"
+              className="inline-flex h-[36px] items-center gap-1.5 rounded-[9px] bg-[#4F46E5] px-3.5 text-[12px] font-semibold text-white hover:bg-[#4338CA] shadow-[0_2px_8px_rgba(79,70,229,0.28)] transition-colors whitespace-nowrap"
             >
               <IconUsers size={14} />
               Add staff
@@ -364,21 +364,21 @@ export function KekaDashboardClient({
             label: "Active Team",
             value: data.totalActiveStaff,
             sub: `${data.branches.length} location${data.branches.length === 1 ? "" : "s"}`,
-            iconBg: "bg-[#E7F3EF] text-[#0D5C4B]",
+            iconBg: "bg-[#EEF2FF] text-[#4F46E5]",
             Icon: IconUsers,
           },
           {
             label: "On Duty / Scheduled",
             value: `${counts.working} / ${counts.scheduled}`,
             sub: `${counts.complete} shift${counts.complete === 1 ? "" : "s"} completed`,
-            iconBg: "bg-[#ECFDF3] text-[#16A34A]",
+            iconBg: "bg-[#ECFDF5] text-[#059669]",
             Icon: IconClock,
           },
           {
             label: "On Leave Today",
             value: counts.onLeave,
             sub: `${data.upcomingLeaves.length} upcoming approved`,
-            iconBg: "bg-[#FDF1E8] text-[#D96B27]",
+            iconBg: "bg-[#FFF7ED] text-[#EA580C]",
             Icon: IconSun,
           },
           {
@@ -391,7 +391,7 @@ export function KekaDashboardClient({
             iconBg:
               pendingApprovals.length > 0
                 ? "bg-[#FEF2F2] text-[#DC2626]"
-                : "bg-[#ECFEFF] text-[#0E7490]",
+                : "bg-[#F0F9FF] text-[#0284C7]",
             Icon: IconInbox,
           },
         ].map(({ label, value, sub, iconBg, Icon }, idx) => (
@@ -441,7 +441,7 @@ export function KekaDashboardClient({
               </div>
               <Link
                 href="/attendance/review"
-                className="text-[12px] font-semibold text-[#0D5C4B] hover:underline"
+                className="text-[12px] font-semibold text-[#4F46E5] hover:underline"
               >
                 Open attendance log →
               </Link>
@@ -487,22 +487,22 @@ export function KekaDashboardClient({
                   return (
                     <div key={b.id} className="space-y-1.5">
                       <div className="flex items-baseline justify-between gap-2 text-[13px]">
-                        <span className="font-semibold text-[#12201C] inline-flex items-center gap-1.5 truncate">
-                          <IconMapPin size={13} className="text-[#0D5C4B] shrink-0" />
+                        <span className="font-semibold text-[#111827] inline-flex items-center gap-1.5 truncate">
+                          <IconMapPin size={13} className="text-[#4F46E5] shrink-0" />
                           {b.name}
-                          <span className="font-mono text-[10.5px] font-normal text-[#64756F]">
+                          <span className="font-mono text-[10.5px] font-normal text-[#6B7280]">
                             ({b.geofenceRadiusMeters} m)
                           </span>
                         </span>
-                        <span className="text-[12px] text-[#43544E] shrink-0 tnum">
-                          <strong className="text-[#12201C]">{engaged}</strong>/
+                        <span className="text-[12px] text-[#4B5563] shrink-0 tnum">
+                          <strong className="text-[#111827]">{engaged}</strong>/
                           {b.scheduledCount} live
                           {b.onLeaveCount > 0 ? ` · ${b.onLeaveCount} leave` : ""}
                         </span>
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-[#ECF0EE]">
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-[#EEF0F6]">
                         <div
-                          className="h-full rounded-full bg-gradient-to-r from-[#0D5C4B] to-[#16A34A] transition-all"
+                          className="h-full rounded-full bg-gradient-to-r from-[#4F46E5] to-[#10B981] transition-all"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -543,8 +543,8 @@ export function KekaDashboardClient({
                     className={cn(
                       "rounded-[6px] px-2.5 py-1 font-semibold transition-all whitespace-nowrap",
                       rosterTab === t.id
-                        ? "bg-white text-[#0D5C4B] shadow-sm"
-                        : "text-[#64756F] hover:text-[#12201C]",
+                        ? "bg-white text-[#4F46E5] shadow-sm"
+                        : "text-[#6B7280] hover:text-[#111827]",
                     )}
                   >
                     {t.label}
@@ -627,7 +627,7 @@ export function KekaDashboardClient({
                                 setDecisionNote("");
                                 setFeedback(null);
                               }}
-                              className="inline-flex h-7 items-center rounded-[6px] border border-[#D8E1DC] bg-white px-2 text-[11px] font-semibold text-[#0D5C4B] hover:bg-[#E7F3EF]"
+                              className="inline-flex h-7 items-center rounded-[6px] border border-[#E0E4F0] bg-white px-2 text-[11px] font-semibold text-[#4F46E5] hover:bg-[#EEF2FF]"
                             >
                               View
                             </button>
@@ -659,7 +659,7 @@ export function KekaDashboardClient({
               </div>
               <Link
                 href="/leave"
-                className="text-[12px] font-semibold text-[#0D5C4B] hover:underline"
+                className="text-[12px] font-semibold text-[#4F46E5] hover:underline"
               >
                 All →
               </Link>
@@ -708,7 +708,7 @@ export function KekaDashboardClient({
                           setDecisionNote("");
                           setFeedback(null);
                         }}
-                        className="shrink-0 rounded-[7px] border border-[#B4D8CC] bg-[#E7F3EF] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#0D5C4B] hover:bg-[#0D5C4B] hover:text-white hover:border-[#0D5C4B] transition-colors"
+                        className="shrink-0 rounded-[7px] border border-[#C7D2FE] bg-[#EEF2FF] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#4338CA] hover:bg-[#4F46E5] hover:text-white hover:border-[#4F46E5] transition-colors"
                       >
                         Review
                       </button>
@@ -727,7 +727,7 @@ export function KekaDashboardClient({
               </h2>
               <Link
                 href="/rosters"
-                className="text-[12px] font-semibold text-[#0D5C4B] hover:underline"
+                className="text-[12px] font-semibold text-[#4F46E5] hover:underline"
               >
                 Calendar →
               </Link>
@@ -739,13 +739,13 @@ export function KekaDashboardClient({
                   {data.upcomingHolidays.map((h) => (
                     <div
                       key={h.id}
-                      className="flex items-center gap-3 rounded-[10px] border border-[#E2E8E4] bg-gradient-to-r from-[#E7F3EF]/80 to-[#F7F9F8] px-3 py-2.5"
+                      className="flex items-center gap-3 rounded-[10px] border border-[#E6E8F0] bg-gradient-to-r from-[#EEF2FF]/70 to-[#F8F9FC] px-3 py-2.5"
                     >
-                      <div className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-[8px] bg-white border border-[#B4D8CC] leading-none tnum">
-                        <span className="text-[9.5px] font-bold text-[#D96B27]">
+                      <div className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-[8px] bg-white border border-[#C7D2FE] leading-none tnum">
+                        <span className="text-[9.5px] font-bold text-[#4F46E5]">
                           {h.monthLabel}
                         </span>
-                        <span className="mt-0.5 text-[14px] font-bold text-[#0F2922]">
+                        <span className="mt-0.5 text-[14px] font-bold text-[#1E1B4B]">
                           {h.dayLabel}
                         </span>
                       </div>
@@ -816,10 +816,10 @@ export function KekaDashboardClient({
             </h2>
             <div className="grid grid-cols-2 gap-2.5">
               {[
-                { label: "Schedule week", href: "/rosters", Icon: IconCalendar, tone: "bg-[#E7F3EF] text-[#0D5C4B]" },
-                { label: "Staff directory", href: "/employees", Icon: IconUsers, tone: "bg-[#ECFDF3] text-[#16A34A]" },
-                { label: "Attendance rules", href: "/policies", Icon: IconSliders, tone: "bg-[#ECFEFF] text-[#0E7490]" },
-                { label: "Shared kiosk", href: "/kiosk/admin", Icon: IconTablet, tone: "bg-[#FDF1E8] text-[#D96B27]" },
+                { label: "Schedule week", href: "/rosters", Icon: IconCalendar, tone: "bg-[#EEF2FF] text-[#4F46E5]" },
+                { label: "Staff directory", href: "/employees", Icon: IconUsers, tone: "bg-[#ECFDF5] text-[#059669]" },
+                { label: "Attendance rules", href: "/policies", Icon: IconSliders, tone: "bg-[#F0F9FF] text-[#0284C7]" },
+                { label: "Shared kiosk", href: "/kiosk/admin", Icon: IconTablet, tone: "bg-[#FFF7ED] text-[#EA580C]" },
               ].map(({ label, href, Icon, tone }) => (
                 <Link
                   key={href}
@@ -890,16 +890,16 @@ export function KekaDashboardClient({
                   "rounded-[11px] border p-4",
                   activeApproval.isShortStaffed
                     ? "border-[#FECACA] bg-[#FEF2F2]"
-                    : "border-[#B4D8CC] bg-[#E7F3EF]/70",
+                    : "border-[#C7D2FE] bg-[#EEF2FF]/70",
                 )}
               >
-                <p className="text-[14px] font-semibold text-[#12201C]">
+                <p className="text-[14px] font-semibold text-[#111827]">
                   {activeApproval.title}
                 </p>
                 <p
                   className={cn(
                     "mt-1 text-[12px] font-semibold tnum",
-                    activeApproval.isShortStaffed ? "text-[#991B1B]" : "text-[#0D5C4B]",
+                    activeApproval.isShortStaffed ? "text-[#991B1B]" : "text-[#4338CA]",
                   )}
                 >
                   {activeApproval.impactLine}
@@ -959,7 +959,7 @@ export function KekaDashboardClient({
                   value={decisionNote}
                   onChange={(e) => setDecisionNote(e.target.value)}
                   placeholder="Optional to approve, helpful when declining…"
-                  className="mt-1.5 w-full rounded-[9px] border border-[#D4DDD8] px-3 py-2 text-[13px] focus:border-[#0D5C4B] focus:outline-none"
+                  className="mt-1.5 w-full rounded-[9px] border border-[#D1D5E2] px-3 py-2 text-[13px] focus:border-[#4F46E5] focus:outline-none"
                 />
               </div>
 
@@ -985,7 +985,7 @@ export function KekaDashboardClient({
                     type="button"
                     disabled={busy}
                     onClick={() => void submitDecision(activeApproval, "APPROVE")}
-                    className="flex-1 h-[40px] rounded-[9px] bg-[#0D5C4B] px-4 text-[13px] font-semibold text-white hover:bg-[#094437] disabled:opacity-50"
+                    className="flex-1 h-[40px] rounded-[9px] bg-[#4F46E5] px-4 text-[13px] font-semibold text-white hover:bg-[#4338CA] disabled:opacity-50"
                   >
                     Approve
                   </button>
@@ -1013,7 +1013,7 @@ export function KekaDashboardClient({
               )}
               <Link
                 href={activeApproval.kind === "leave" ? "/leave" : "/attendance/review"}
-                className="text-[12px] font-semibold text-[#0D5C4B] hover:underline whitespace-nowrap"
+                className="text-[12px] font-semibold text-[#4F46E5] hover:underline whitespace-nowrap"
               >
                 Full inbox →
               </Link>

@@ -145,7 +145,7 @@ export function CsvImportClient() {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleCommit()}
-                className="rounded-md bg-[var(--accent)] px-4 py-1.5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60"
+                className="rounded-md bg-[var(--accent)] px-4 py-1.5 text-sm font-medium text-white hover:bg-[var(--accent-hover)] disabled:opacity-60"
               >
                 Import {preview.summary.validRows} valid row(s)
               </button>

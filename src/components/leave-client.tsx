@@ -537,7 +537,7 @@ export function LeaveClient(props: {
             onClick={() => setTab("my")}
             className={`rounded-md px-3 py-1.5 text-sm font-medium ${
               tab === "my"
-                ? "bg-teal-50 text-[var(--accent)]"
+                ? "bg-[var(--accent-soft)] text-[var(--accent)]"
                 : "text-slate-600 hover:bg-slate-50"
             }`}
           >
@@ -549,7 +549,7 @@ export function LeaveClient(props: {
               onClick={() => setTab("approvals")}
               className={`rounded-md px-3 py-1.5 text-sm font-medium ${
                 tab === "approvals"
-                  ? "bg-teal-50 text-[var(--accent)]"
+                  ? "bg-[var(--accent-soft)] text-[var(--accent)]"
                   : "text-slate-600 hover:bg-slate-50"
               }`}
             >
@@ -563,7 +563,7 @@ export function LeaveClient(props: {
               onClick={() => setTab("admin")}
               className={`rounded-md px-3 py-1.5 text-sm font-medium ${
                 tab === "admin"
-                  ? "bg-teal-50 text-[var(--accent)]"
+                  ? "bg-[var(--accent-soft)] text-[var(--accent)]"
                   : "text-slate-600 hover:bg-slate-50"
               }`}
             >
@@ -624,7 +624,7 @@ export function LeaveClient(props: {
                       <span
                         className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
                           b.isPaid
-                            ? "border-teal-200 bg-teal-50 text-teal-800"
+                            ? "border-[#C7D2FE] bg-[var(--accent-soft)] text-[#312E81]"
                             : "border-slate-200 bg-slate-50 text-slate-600"
                         }`}
                       >
@@ -824,7 +824,7 @@ export function LeaveClient(props: {
                         )}
 
                         {preview.preview.skippedDates.length > 0 && (
-                          <p className="text-xs text-teal-800">
+                          <p className="text-xs text-[#312E81]">
                             Skipped automatically:{" "}
                             {preview.preview.skippedDates
                               .map((s) => `${s.date} — ${s.label}`)

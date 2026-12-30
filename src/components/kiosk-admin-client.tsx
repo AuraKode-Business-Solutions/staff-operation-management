@@ -367,7 +367,7 @@ export function KioskAdminClient(props: {
             type="button"
             onClick={() => setTab(t.id)}
             className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-              tab === t.id ? "bg-teal-50 text-brand-primary" : "text-slate-600 hover:bg-slate-50"
+              tab === t.id ? "bg-[var(--accent-soft)] text-brand-primary" : "text-slate-600 hover:bg-slate-50"
             }`}
           >
             {t.label}

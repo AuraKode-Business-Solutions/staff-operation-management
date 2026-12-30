@@ -401,7 +401,7 @@ export function PoliciesClient({
                   ? loadPolicyIntoEditor(activeOrgDefault)
                   : startNewRule()
               }
-              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
+              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)]"
             >
               {activeOrgDefault ? "Edit rules" : "Create rule"}
             </button>
@@ -484,7 +484,7 @@ export function PoliciesClient({
       {canWrite && showEditor && (
         <form
           onSubmit={(e) => void handleSaveDraft(e)}
-          className="space-y-4 rounded-xl border border-teal-200 bg-white p-5 shadow-sm"
+          className="space-y-4 rounded-xl border border-[#C7D2FE] bg-white p-5 shadow-sm"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -874,7 +874,7 @@ export function PoliciesClient({
             <button
               type="submit"
               disabled={busy}
-              className="rounded-lg bg-[var(--accent)] px-5 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60"
+              className="rounded-lg bg-[var(--accent)] px-5 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] disabled:opacity-60"
             >
               Save draft
             </button>

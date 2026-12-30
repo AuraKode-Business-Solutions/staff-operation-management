@@ -121,7 +121,7 @@ function SignUpForm() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60"
+            className="w-full rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] disabled:opacity-60"
           >
             {submitting ? "Creating account..." : "Create account"}
           </button>

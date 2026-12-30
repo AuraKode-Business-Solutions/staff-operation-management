@@ -1,63 +1,62 @@
 @import "tailwindcss";
 
 @theme inline {
-  /* Staff Operations Original Brand Palette — Deep Pine & Terracotta */
-  --color-pine-rail-top: #0b1f1a;
-  --color-pine-rail-mid: #12352c;
-  --color-pine-rail-bot: #091a15;
-  --color-brand-pine: #0d5c4b;
-  --color-brand-pine-hover: #094437;
-  --color-brand-pine-soft: #e7f3ef;
-  --color-brand-pine-border: #b4d8cc;
-  --color-brand-terracotta: #d96b27;
-  --color-brand-terracotta-soft: #fdf1e8;
-  --color-brand-terracotta-border: #f4ceb2;
+  /* Keka 2.0 — Executive Indigo & Crisp Neutral SaaS Palette */
+  --color-indigo-rail-top: #1e1b4b;
+  --color-indigo-rail-mid: #2b2469;
+  --color-indigo-rail-bot: #1b1842;
+  --color-brand-indigo: #4f46e5;
+  --color-brand-indigo-hover: #4338ca;
+  --color-brand-indigo-soft: #eef2ff;
+  --color-brand-indigo-border: #c7d2fe;
 
-  --color-canvas: #f5f7f5;
+  --color-canvas: #f4f5f9;
   --color-surface: #ffffff;
-  --color-surface-subtle: #f7f9f8;
-  --color-surface-inset: #ecf0ee;
-  --color-ink: #12201c;
-  --color-ink-secondary: #43544e;
-  --color-ink-muted: #64756f;
-  --color-line: #e2e8e4;
-  --color-line-strong: #c7d1cb;
+  --color-surface-subtle: #f8f9fc;
+  --color-surface-inset: #eef0f6;
+  --color-ink: #111827;
+  --color-ink-secondary: #4b5563;
+  --color-ink-muted: #6b7280;
+  --color-line: #e6e8f0;
+  --color-line-strong: #d1d5e2;
 
-  /* Harmonized Semantic Palette */
-  --color-ok-bg: #ecfdf3;
-  --color-ok-border: #a7e4bc;
-  --color-ok-text: #14532d;
-  --color-ok-dot: #16a34a;
+  /* Crisp Semantic Palette */
+  --color-ok-bg: #ecfdf5;
+  --color-ok-border: #a7f3d0;
+  --color-ok-text: #065f46;
+  --color-ok-dot: #10b981;
 
-  --color-warn-bg: #fdf1e8;
-  --color-warn-border: #f4ceb2;
-  --color-warn-text: #9a4410;
-  --color-warn-dot: #d96b27;
+  --color-warn-bg: #fff7ed;
+  --color-warn-border: #fed7aa;
+  --color-warn-text: #9a3412;
+  --color-warn-dot: #f97316;
 
   --color-err-bg: #fef2f2;
   --color-err-border: #fecaca;
   --color-err-text: #991b1b;
-  --color-err-dot: #dc2626;
+  --color-err-dot: #ef4444;
 
-  --color-info-bg: #ecfeff;
-  --color-info-border: #a5e4ee;
-  --color-info-text: #155e75;
-  --color-info-dot: #0e7490;
+  --color-info-bg: #f0f9ff;
+  --color-info-border: #bae6fd;
+  --color-info-text: #075985;
+  --color-info-dot: #0ea5e9;
 
-  /* Back-compatible token aliases so every route inherits Deep Pine & Terracotta */
-  --color-sidebar-navy: #0b1f1a;
+  /* Back-compatible token aliases so every existing page inherits Keka 2.0 */
+  --color-sidebar-navy: #1e1b4b;
   --color-sidebar-navy-hover: rgba(255, 255, 255, 0.12);
-  --color-sidebar-on-navy: #f3f7f5;
-  --color-sidebar-muted: #a7c7be;
-  --color-teal-accent: #0d5c4b;
-  --color-canvas-bg: #f5f7f5;
-  --color-brand-primary: #0d5c4b;
-  --color-brand-primary-container: #e7f3ef;
-  --color-brand-on-primary-container: #094437;
-  --color-brand-secondary: #12201c;
-  --color-surface-low: #f7f9f8;
-  --color-surface-container: #ecf0ee;
-  --color-outline-soft: #e2e8e4;
+  --color-sidebar-on-navy: #f8fafc;
+  --color-sidebar-muted: #c7d2fe;
+  --color-teal-ink: #312e81;
+  --color-teal-border: #c7d2fe;
+  --color-teal-accent: #4f46e5;
+  --color-canvas-bg: #f4f5f9;
+  --color-brand-primary: #4f46e5;
+  --color-brand-primary-container: #eef2ff;
+  --color-brand-on-primary-container: #312e81;
+  --color-brand-secondary: #1e1b4b;
+  --color-surface-low: #f8f9fc;
+  --color-surface-container: #eef0f6;
+  --color-outline-soft: #e6e8f0;
 
   --font-sans: var(--font-instrument-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-spline-sans-mono), ui-monospace, SFMono-Regular, monospace;
@@ -69,32 +68,31 @@
 
 :root {
   --surface: #ffffff;
-  --surface-subtle: #f7f9f8;
-  --surface-low: #f7f9f8;
-  --canvas-bg: #f5f7f5;
-  --rail-bg: #0b1f1a;
-  --border: #e2e8e4;
-  --border-strong: #c7d1cb;
-  --text-primary: #12201c;
-  --on-surface: #12201c;
-  --text-secondary: #43544e;
-  --text-muted: #64756f;
-  --accent: #0d5c4b;
-  --accent-hover: #094437;
-  --accent-soft: #e7f3ef;
-  --terracotta: #d96b27;
-  --ok-bg: #ecfdf3;
-  --ok-border: #a7e4bc;
-  --ok-text: #14532d;
-  --warn-bg: #fdf1e8;
-  --warn-border: #f4ceb2;
-  --warn-text: #9a4410;
+  --surface-subtle: #f8f9fc;
+  --surface-low: #f8f9fc;
+  --canvas-bg: #f4f5f9;
+  --rail-bg: #1e1b4b;
+  --border: #e6e8f0;
+  --border-strong: #d1d5e2;
+  --text-primary: #111827;
+  --on-surface: #111827;
+  --text-secondary: #4b5563;
+  --text-muted: #6b7280;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #eef2ff;
+  --ok-bg: #ecfdf5;
+  --ok-border: #a7f3d0;
+  --ok-text: #065f46;
+  --warn-bg: #fff7ed;
+  --warn-border: #fed7aa;
+  --warn-text: #9a3412;
   --err-bg: #fef2f2;
   --err-border: #fecaca;
   --err-text: #991b1b;
-  --info-bg: #ecfeff;
-  --info-border: #a5e4ee;
-  --info-text: #155e75;
+  --info-bg: #f0f9ff;
+  --info-border: #bae6fd;
+  --info-text: #075985;
   --radius-control: 8px;
   --radius-panel: 12px;
 }
@@ -115,25 +113,42 @@ body {
 
 .keka-rail {
   background:
-    radial-gradient(ellipse 140% 42% at 50% 0%, rgba(28, 128, 102, 0.36), transparent 65%),
-    radial-gradient(ellipse 120% 30% at 50% 100%, rgba(217, 107, 39, 0.14), transparent 70%),
-    linear-gradient(180deg, #0b1f1a 0%, #12352c 54%, #091914 100%);
+    radial-gradient(ellipse 140% 45% at 50% 0%, rgba(99, 102, 241, 0.32), transparent 65%),
+    linear-gradient(180deg, #1e1b4b 0%, #272263 52%, #19163c 100%);
   box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.08);
 }
 
 .keka-card {
   background: #ffffff;
-  border: 1px solid #e2e8e4;
+  border: 1px solid #e6e8f0;
   border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(14, 34, 28, 0.04), 0 4px 12px -6px rgba(14, 34, 28, 0.05);
+  box-shadow: 0 1px 2px rgba(15, 23, 62, 0.04), 0 4px 12px -6px rgba(15, 23, 62, 0.05);
 }
 
 .keka-card-interactive {
   transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
 }
 .keka-card-interactive:hover {
-  border-color: #b4d8cc;
-  box-shadow: 0 4px 14px -4px rgba(13, 92, 75, 0.14);
+  border-color: #c7d2fe;
+  box-shadow: 0 4px 14px -4px rgba(79, 70, 229, 0.12);
+}
+
+/* Shared compatibility aliases mapped to KK Executive Indigo */
+.bento-surface {
+  background: #ffffff;
+  border: 1px solid #e6e8f0;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 62, 0.04), 0 4px 12px -6px rgba(15, 23, 62, 0.05);
+}
+
+.keka-focal,
+.smoked-glass-focal {
+  background:
+    radial-gradient(ellipse 90% 80% at 100% 0%, rgba(99, 102, 241, 0.38), transparent 62%),
+    linear-gradient(145deg, #1e1b4b 0%, #2b2469 55%, #19163c 100%);
+  border: 1px solid rgba(165, 180, 252, 0.28);
+  box-shadow: 0 14px 30px -12px rgba(30, 27, 75, 0.35);
+  color: #f8fafc;
 }
 
 .tnum {
@@ -156,7 +171,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid #0d5c4b;
+  outline: 2px solid #4f46e5;
   outline-offset: 2px;
 }
 

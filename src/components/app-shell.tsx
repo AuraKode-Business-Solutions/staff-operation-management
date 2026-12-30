@@ -195,7 +195,7 @@ export function AppShell({
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[var(--canvas-bg)] text-[var(--text-primary)]">
-      {/* Deep Pine Slim Vertical Rail (82px) */}
+      {/* Keka-Inspired Slim Royal Indigo Vertical Rail (84px) */}
       <aside
         aria-label="Primary navigation"
         className="hidden lg:flex lg:w-[82px] lg:shrink-0 lg:flex-col items-center keka-rail py-3.5 sticky top-0 h-screen z-30"
@@ -204,7 +204,7 @@ export function AppShell({
         <Link
           href="/home"
           title="Staff Operations"
-          className="mb-4 flex h-10 w-10 items-center justify-center rounded-[11px] bg-gradient-to-br from-[#16836B] to-[#0B4D3E] text-white font-bold text-[13px] tracking-tight shadow-[0_6px_16px_-4px_rgba(13,92,75,0.65),inset_0_1px_0_rgba(255,255,255,0.28)] hover:scale-[1.03] transition-transform"
+          className="mb-4 flex h-10 w-10 items-center justify-center rounded-[11px] bg-gradient-to-br from-[#6366F1] to-[#4338CA] text-white font-bold text-[13px] tracking-tight shadow-[0_6px_16px_-4px_rgba(79,70,229,0.65),inset_0_1px_0_rgba(255,255,255,0.3)] hover:scale-[1.03] transition-transform"
         >
           SO
         </Link>
@@ -221,13 +221,13 @@ export function AppShell({
                 className={cn(
                   "group relative flex w-full flex-col items-center justify-center gap-1 rounded-[10px] py-2 px-1 transition-all",
                   active
-                    ? "bg-white text-[#0D5C4B] shadow-[0_4px_12px_rgba(7,24,19,0.32)]"
-                    : "text-[#B6D1C9] hover:bg-white/[0.10] hover:text-white",
+                    ? "bg-white text-[#312E81] shadow-[0_4px_12px_rgba(15,12,48,0.28)]"
+                    : "text-[#C7D2FE] hover:bg-white/[0.10] hover:text-white",
                 )}
               >
                 <Icon
                   size={18}
-                  className={active ? "text-[#0D5C4B]" : "text-[#92B8AD] group-hover:text-white"}
+                  className={active ? "text-[#4F46E5]" : "text-[#A5B4FC] group-hover:text-white"}
                 />
                 <span
                   className={cn(
@@ -247,7 +247,7 @@ export function AppShell({
           <Link
             href="/help"
             title="How to use"
-            className="flex w-full flex-col items-center justify-center gap-1 rounded-[10px] py-2 text-[#B6D1C9] hover:bg-white/[0.10] hover:text-white transition-colors"
+            className="flex w-full flex-col items-center justify-center gap-1 rounded-[10px] py-2 text-[#C7D2FE] hover:bg-white/[0.10] hover:text-white transition-colors"
           >
             <IconHelp size={17} />
             <span className="text-[10px] font-medium leading-none">Help</span>
@@ -256,7 +256,7 @@ export function AppShell({
             type="button"
             title="Sign out"
             onClick={() => void handleSignOut()}
-            className="flex w-full flex-col items-center justify-center gap-1 rounded-[10px] py-2 text-[#92B8AD] hover:bg-white/[0.10] hover:text-white transition-colors"
+            className="flex w-full flex-col items-center justify-center gap-1 rounded-[10px] py-2 text-[#A5B4FC] hover:bg-white/[0.10] hover:text-white transition-colors"
           >
             <IconLogOut size={16} />
             <span className="text-[10px] font-medium leading-none">Exit</span>
@@ -267,7 +267,7 @@ export function AppShell({
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Sleek Pure White Global Search & Action Top Bar */}
-        <header className="sticky top-0 z-20 h-[60px] bg-white/95 backdrop-blur-md border-b border-[#E2E8E4] px-4 lg:px-6 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-20 h-[60px] bg-white/95 backdrop-blur-md border-b border-[#E6E8F0] px-4 lg:px-6 flex items-center justify-between gap-3">
           {/* Left: Org switcher + mobile menu */}
           <div className="flex flex-1 md:flex-none items-center gap-2.5 min-w-0">
             <button
@@ -275,12 +275,12 @@ export function AppShell({
               aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
               aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-[8px] border border-[#E2E8E4] bg-[#F7F9F8] text-[#12201C]"
+              className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-[8px] border border-[#E6E8F0] bg-[#F8F9FC] text-[#111827]"
             >
               {mobileMenuOpen ? <IconX size={18} /> : <IconMenu size={18} />}
             </button>
 
-            <div className="lg:hidden flex h-8 w-8 items-center justify-center rounded-[8px] bg-gradient-to-br from-[#0D5C4B] to-[#0B1F1A] text-white font-bold text-[11px] shrink-0">
+            <div className="lg:hidden flex h-8 w-8 items-center justify-center rounded-[8px] bg-gradient-to-br from-[#4F46E5] to-[#312E81] text-white font-bold text-[11px] shrink-0">
               SO
             </div>
 
@@ -290,7 +290,7 @@ export function AppShell({
               disabled={switching}
               value={activeMembership.organizationId}
               onChange={(e) => void handleOrgSwitch(e.target.value)}
-              className="h-[36px] min-w-0 flex-1 sm:flex-none sm:max-w-[240px] truncate rounded-[8px] border border-[#D8E1DC] bg-[#F7F9F8] px-2.5 sm:px-3 text-[12px] sm:text-[13px] font-semibold text-[#0F2922] hover:border-[#B4D8CC] focus:border-[#0D5C4B] focus:outline-none disabled:opacity-60"
+              className="h-[36px] min-w-0 flex-1 sm:flex-none sm:max-w-[240px] truncate rounded-[8px] border border-[#E0E4F0] bg-[#F8F9FC] px-2.5 sm:px-3 text-[12px] sm:text-[13px] font-semibold text-[#1E1B4B] hover:border-[#C7D2FE] focus:border-[#4F46E5] focus:outline-none disabled:opacity-60"
             >
               {memberships.map((m) => (
                 <option key={m.organizationId} value={m.organizationId}>
@@ -325,9 +325,9 @@ export function AppShell({
               placeholder="Search employees, shifts, or branches…"
               value={globalSearch}
               onChange={(e) => setGlobalSearch(e.target.value)}
-              className="h-[36px] w-full rounded-[9px] border border-[#E2E8E4] bg-[#F5F7F5] pl-9 pr-12 text-[13px] text-[#12201C] placeholder:text-[#64756F] focus:bg-white focus:border-[#0D5C4B] focus:outline-none transition-colors"
+              className="h-[36px] w-full rounded-[9px] border border-[#E6E8F0] bg-[#F4F5F9] pl-9 pr-12 text-[13px] text-[#111827] placeholder:text-[#6B7280] focus:bg-white focus:border-[#4F46E5] focus:outline-none transition-colors"
             />
-            <span className="pointer-events-none absolute right-2.5 rounded-[5px] border border-[#D8E1DC] bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#64756F]">
+            <span className="pointer-events-none absolute right-2.5 rounded-[5px] border border-[#E0E4F0] bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#6B7280]">
               ⌘K
             </span>
           </form>
@@ -338,7 +338,7 @@ export function AppShell({
               <Link
                 href="/employees"
                 title="Add staff"
-                className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-[9px] border border-[#E2E8E4] bg-white text-[#0D5C4B] hover:bg-[#E7F3EF] hover:border-[#B4D8CC] transition-colors"
+                className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-[9px] border border-[#E6E8F0] bg-white text-[#4F46E5] hover:bg-[#EEF2FF] hover:border-[#C7D2FE] transition-colors"
               >
                 <IconPlus size={16} />
               </Link>
@@ -346,13 +346,13 @@ export function AppShell({
             <Link
               href="/help"
               title="How to use"
-              className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-[9px] border border-[#E2E8E4] bg-white px-2.5 text-[12px] font-semibold text-[#43544E] hover:bg-[#F7F9F8] hover:text-[#0F2922] transition-colors"
+              className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-[9px] border border-[#E6E8F0] bg-white px-2.5 text-[12px] font-semibold text-[#4B5563] hover:bg-[#F8F9FC] hover:text-[#1E1B4B] transition-colors"
             >
-              <IconHelp size={15} className="text-[#0D5C4B]" />
+              <IconHelp size={15} className="text-[#4F46E5]" />
               <span className="hidden xl:inline">How to use</span>
             </Link>
-            <div className="hidden sm:flex items-center gap-2.5 pl-2 ml-1 border-l border-[#E2E8E4]">
-              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#0D5C4B] to-[#D96B27] text-white text-[11px] font-semibold flex items-center justify-center shrink-0">
+            <div className="hidden sm:flex items-center gap-2.5 pl-2 ml-1 border-l border-[#E6E8F0]">
+              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#4F46E5] to-[#7C3AED] text-white text-[11px] font-semibold flex items-center justify-center shrink-0">
                 {initials}
               </div>
               <div className="hidden lg:block leading-tight">
@@ -381,12 +381,12 @@ export function AppShell({
         {mobileMenuOpen && (
           <nav
             aria-label="Mobile navigation"
-            className="lg:hidden border-b border-[#E2E8E4] bg-[#0B1F1A] px-4 py-3 text-white"
+            className="lg:hidden border-b border-[#E6E8F0] bg-[#1E1B4B] px-4 py-3 text-white"
           >
             <div className="mb-2.5 flex items-center justify-between border-b border-white/10 pb-2 text-xs">
               <div>
                 <p className="font-semibold">{user.displayName}</p>
-                <p className="text-[#A7C7BE]">
+                <p className="text-[#C7D2FE]">
                   {ROLE_LABELS[activeMembership.role]}
                   {activeMembership.workplaceName
                     ? ` · ${activeMembership.workplaceName}`
@@ -410,8 +410,8 @@ export function AppShell({
                   className={cn(
                     "flex items-center gap-2 rounded-[8px] px-3 py-2 text-xs font-medium",
                     isActivePath(href)
-                      ? "bg-white text-[#0D5C4B] font-semibold"
-                      : "text-[#D7EAE4] hover:bg-white/10",
+                      ? "bg-white text-[#1E1B4B] font-semibold"
+                      : "text-[#E0E7FF] hover:bg-white/10",
                   )}
                 >
                   <Icon size={14} />
@@ -438,7 +438,7 @@ export function AppShell({
       {/* Mobile Bottom Nav */}
       <nav
         aria-label="Quick navigation"
-        className="fixed bottom-0 inset-x-0 z-30 border-t border-[#E2E8E4] bg-white/95 backdrop-blur-md lg:hidden"
+        className="fixed bottom-0 inset-x-0 z-30 border-t border-[#E6E8F0] bg-white/95 backdrop-blur-md lg:hidden"
       >
         <div className="grid grid-cols-4 gap-1 px-2 py-1.5">
           {bottomTabs.map(({ href, label, Icon }) => {
@@ -450,8 +450,8 @@ export function AppShell({
                 className={cn(
                   "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[9px] text-[11px] font-semibold transition-colors",
                   active
-                    ? "bg-[#E7F3EF] text-[#0D5C4B]"
-                    : "text-[#64756F] hover:bg-[#F5F7F5]",
+                    ? "bg-[#EEF2FF] text-[#4F46E5]"
+                    : "text-[#6B7280] hover:bg-[#F4F5F9]",
                 )}
               >
                 <Icon size={17} />

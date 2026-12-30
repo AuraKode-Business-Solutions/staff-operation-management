@@ -152,7 +152,7 @@ export function TemplatesClient({
       </div>
 
       {preview && (
-        <section className="rounded-lg border border-teal-200 bg-white p-5 space-y-4">
+        <section className="rounded-lg border border-[#C7D2FE] bg-white p-5 space-y-4">
           <h2 className="text-sm font-semibold text-slate-900">
             Preview changes: {preview.currentTemplate} → {preview.template.label}
           </h2>
@@ -232,7 +232,7 @@ export function TemplatesClient({
               type="button"
               disabled={!confirmed || busy}
               onClick={() => void handleApply()}
-              className="rounded-md bg-[var(--accent)] px-4 py-1.5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
+              className="rounded-md bg-[var(--accent)] px-4 py-1.5 text-sm font-medium text-white hover:bg-[var(--accent-hover)] disabled:opacity-50"
             >
               Confirm &amp; Apply Template
             </button>

@@ -291,7 +291,7 @@ export default async function HelpPage() {
                 </p>
               </div>
 
-              <div className="grid gap-4 lg:grid-cols-2">
+              <div className={section.tasks.length === 3 ? "grid gap-4 md:grid-cols-2 lg:grid-cols-3" : "grid gap-4 lg:grid-cols-2"}>
                 {section.tasks.map((task) => (
                   <article
                     key={task.title}
