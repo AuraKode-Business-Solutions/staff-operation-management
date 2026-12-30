@@ -48,7 +48,8 @@ export type Permission =
   | "leave:read:all"
   | "leave:read:branch"
   | "leave:read:self"
-  | "leave:review";
+  | "leave:review"
+  | "kiosk:manage";
 
 const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
   OWNER: [
@@ -88,6 +89,7 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "leave:read:all",
     "leave:read:self",
     "leave:review",
+    "kiosk:manage",
   ],
   ADMIN: [
     "org:settings:read",
@@ -125,6 +127,7 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "leave:read:all",
     "leave:read:self",
     "leave:review",
+    "kiosk:manage",
   ],
   HR_PAYROLL: [
     "branch:read",
@@ -188,6 +191,7 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "leave:read:branch",
     "leave:read:self",
     "leave:review",
+    "kiosk:manage",
   ],
   EMPLOYEE: [
     "branch:read",

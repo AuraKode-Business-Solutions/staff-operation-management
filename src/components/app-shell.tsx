@@ -76,6 +76,7 @@ export function AppShell({
       items: [
         { href: "/attendance", label: "Attendance", show: true },
         { href: "/attendance/review", label: "Reviews", show: canReviewAttendance },
+        { href: "/kiosk/admin", label: "Kiosk", show: canReviewAttendance },
         { href: "/rosters", label: "Rosters", show: canManageRosters },
         { href: "/schedule", label: "My Schedule", show: true },
       ].filter((i) => i.show),
