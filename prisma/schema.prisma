@@ -220,6 +220,31 @@ enum AttendanceRequestStatus {
   REJECTED
 }
 
+enum LeaveRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+  CANCEL_REQUESTED
+  CANCELLED
+}
+
+enum HalfDaySession {
+  FULL_DAY
+  FIRST_HALF
+  SECOND_HALF
+}
+
+enum LeaveLedgerEntryType {
+  OPENING
+  GRANT
+  ACCRUAL
+  ADJUSTMENT
+  LEAVE_APPROVED
+  REVERSAL
+  CARRYOVER
+}
+
 /// Root tenant boundary. RLS scopes reads/writes to `app.current_organization_id`.
 model Organization {
   id               String           @id @default(uuid()) @db.Uuid
@@ -256,6 +281,9 @@ model Organization {
   attendanceBreaks    AttendanceBreakEvent[]
   attendanceAdjusts   AttendanceAdjustment[]
   dailyRecords        AttendanceDailyRecord[]
+  leaveTypes          LeaveType[]
+  leaveLedgerEntries  LeaveLedgerEntry[]
+  leaveRequests       LeaveRequest[]
   auditEvents         SystemAuditEvent[]
 
   @@map("organizations")
@@ -310,6 +338,7 @@ model Workplace {
   matchedPunches      AttendancePunchEvent[]    @relation("PunchMatchedWorkplace")
   attendanceReviews   AttendanceReviewRequest[]
   dailyRecords        AttendanceDailyRecord[]
+  leaveRequests       LeaveRequest[]
 
   @@unique([organizationId, id], map: "workplaces_org_id_id_key")
   @@unique([organizationId, code], map: "workplaces_org_id_code_key")
@@ -361,6 +390,8 @@ model UserAccount {
   notifications           Notification[]
   reviewedAttendanceReqs  AttendanceReviewRequest[]    @relation("AttendanceReviewer")
   approvedAdjustments     AttendanceAdjustment[]       @relation("AdjustmentApprover")
+  leaveLedgerEntries      LeaveLedgerEntry[]           @relation("LeaveLedgerActor")
+  reviewedLeaveRequests   LeaveRequest[]               @relation("LeaveReviewer")
 
   @@map("user_accounts")
 }
@@ -480,6 +511,8 @@ model Employee {
   attendanceBreaks    AttendanceBreakEvent[]
   attendanceAdjusts   AttendanceAdjustment[]
   dailyRecords        AttendanceDailyRecord[]
+  leaveLedgerEntries  LeaveLedgerEntry[]
+  leaveRequests       LeaveRequest[]
 
   @@unique([organizationId, id], map: "employees_org_id_id_key")
   @@unique([organizationId, employeeCode], map: "employees_org_id_code_key")
@@ -1088,4 +1121,95 @@ model AttendanceDailyRecord {
   @@index([organizationId, employeeId, workDate(sort: Desc)], map: "attendance_daily_records_org_emp_date_idx")
   @@index([organizationId, workplaceId, status, workDate(sort: Desc)], map: "attendance_daily_records_org_wp_status_idx")
   @@map("attendance_daily_records")
+}
+
+/// Admin-configurable paid or unpaid leave type (Phase 7).
+/// Quantities are stored in fixed-precision hundredths of a day (100 = 1.0 day, 50 = 0.5 day).
+model LeaveType {
+  id                       String   @id @default(uuid()) @db.Uuid
+  organizationId           String   @map("organization_id") @db.Uuid
+  code                     String
+  name                     String
+  isPaid                   Boolean  @default(true) @map("is_paid")
+  allowHalfDay             Boolean  @default(true) @map("allow_half_day")
+  maxCarryoverHundredths   Int      @default(0) @map("max_carryover_hundredths")
+  annualGrantHundredths    Int      @default(0) @map("annual_grant_hundredths")
+  monthlyAccrualHundredths Int      @default(0) @map("monthly_accrual_hundredths")
+  requiresApproval         Boolean  @default(true) @map("requires_approval")
+  color                    String   @default("teal")
+  isActive                 Boolean  @default(true) @map("is_active")
+  createdAt                DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization  Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  ledgerEntries LeaveLedgerEntry[]
+  requests      LeaveRequest[]
+
+  @@unique([organizationId, id], map: "leave_types_org_id_id_key")
+  @@unique([organizationId, code], map: "leave_types_org_code_key")
+  @@index([organizationId, isActive], map: "leave_types_org_active_idx")
+  @@map("leave_types")
+}
+
+/// Employee leave request with precomputed counted/skipped dates and review lifecycle (Phase 7).
+model LeaveRequest {
+  id               String             @id @default(uuid()) @db.Uuid
+  organizationId   String             @map("organization_id") @db.Uuid
+  employeeId       String             @map("employee_id") @db.Uuid
+  workplaceId      String             @map("workplace_id") @db.Uuid
+  leaveTypeId      String             @map("leave_type_id") @db.Uuid
+  startDate        DateTime           @map("start_date") @db.Date
+  endDate          DateTime           @map("end_date") @db.Date
+  halfDaySession   HalfDaySession     @default(FULL_DAY) @map("half_day_session")
+  totalHundredths  Int                @map("total_hundredths")
+  countedDates     Json               @default("[]") @map("counted_dates")
+  skippedDates     Json               @default("[]") @map("skipped_dates")
+  reason           String
+  status           LeaveRequestStatus @default(PENDING)
+  reviewedByUserId String?            @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt       DateTime?          @map("reviewed_at") @db.Timestamptz(3)
+  decisionNote     String?            @map("decision_note")
+  cancelReason     String?            @map("cancel_reason")
+  cancelledAt      DateTime?          @map("cancelled_at") @db.Timestamptz(3)
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization  Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee      Employee           @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+  workplace     Workplace          @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+  leaveType     LeaveType          @relation(fields: [organizationId, leaveTypeId], references: [organizationId, id], onDelete: Restrict)
+  reviewedBy    UserAccount?       @relation("LeaveReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  ledgerEntries LeaveLedgerEntry[]
+
+  @@unique([organizationId, id], map: "leave_requests_org_id_id_key")
+  @@index([organizationId, employeeId, startDate(sort: Desc)], map: "leave_requests_org_emp_start_idx")
+  @@index([organizationId, workplaceId, status, startDate], map: "leave_requests_org_wp_status_idx")
+  @@map("leave_requests")
+}
+
+/// Strictly append-only leave balance ledger (Phase 7).
+/// Unique (organization_id, employee_id, leave_type_id, idempotency_key) prevents double accrual or reversal.
+model LeaveLedgerEntry {
+  id              String               @id @default(uuid()) @db.Uuid
+  organizationId  String               @map("organization_id") @db.Uuid
+  employeeId      String               @map("employee_id") @db.Uuid
+  leaveTypeId     String               @map("leave_type_id") @db.Uuid
+  entryType       LeaveLedgerEntryType @map("entry_type")
+  deltaHundredths Int                  @map("delta_hundredths")
+  effectiveDate   DateTime             @map("effective_date") @db.Date
+  leaveRequestId  String?              @map("leave_request_id") @db.Uuid
+  idempotencyKey  String               @map("idempotency_key")
+  note            String
+  actorUserId     String?              @map("actor_user_id") @db.Uuid
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee      @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+  leaveType    LeaveType     @relation(fields: [organizationId, leaveTypeId], references: [organizationId, id], onDelete: Restrict)
+  leaveRequest LeaveRequest? @relation(fields: [organizationId, leaveRequestId], references: [organizationId, id], onDelete: Restrict)
+  actor        UserAccount?  @relation("LeaveLedgerActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, employeeId, leaveTypeId, idempotencyKey], map: "leave_ledger_org_emp_type_idem_key")
+  @@index([organizationId, employeeId, leaveTypeId, effectiveDate(sort: Desc)], map: "leave_ledger_org_emp_type_date_idx")
+  @@map("leave_ledger_entries")
 }

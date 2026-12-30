@@ -36,6 +36,7 @@ import { withTenantContext } from "../src/server/tenant";
 import { STARTER_TEMPLATES } from "../src/modules/templates/catalog";
 import type { ActorScope } from "../src/modules/auth/permissions";
 import { seedPhase6DemoScenarios } from "./seed-demo-phase6";
+import { seedPhase7DemoScenarios } from "./seed-demo-phase7";
 
 if (process.env.NODE_ENV === "production") {
   throw new Error("Refusing to run demo seed when NODE_ENV=production.");
@@ -372,6 +373,12 @@ const REQUIRED_DEMO_TABLES = [
   "attendance_sessions",
   "attendance_punch_events",
   "attendance_review_requests",
+  "attendance_break_events",
+  "attendance_adjustments",
+  "attendance_daily_records",
+  "leave_types",
+  "leave_requests",
+  "leave_ledger_entries",
 ] as const;
 
 async function assertDemoDatabaseAndMigrations(
@@ -909,6 +916,20 @@ async function main() {
       empKabirId: empKabir.id,
       todayIso,
       barDeptId: barDept.id,
+    });
+
+    // Seed repeatable Phase 7 leave types, balances, ledger history, partial-shift leave, and pending/approved requests
+    await seedPhase7DemoScenarios(prisma, {
+      orgId: org1.id,
+      roasteryId: roastery.id,
+      airportId: airport.id,
+      barDeptId: barDept.id,
+      ownerUserId: userIds.owner!,
+      empAnanyaId: empAnanya.id,
+      empVikramId: empVikram.id,
+      empMeeraId: empMeera.id,
+      empKabirId: empKabir.id,
+      todayIso,
     });
 
     // --- Organization 2: Brightleaf Retail Studio (for org switcher & separation) ---
