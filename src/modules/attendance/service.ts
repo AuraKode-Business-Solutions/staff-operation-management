@@ -23,6 +23,8 @@ import {
   hasPermission,
   type ActorScope,
 } from "../auth/permissions";
+import { notifyBranchReviewersTx } from "../inbox/service";
+import { publishInboxChangeDeferred as publishInboxChange } from "../../server/realtime";
 import { requireCapability } from "../organizations/capabilities";
 import {
   resolveEffectivePolicy,
@@ -929,7 +931,7 @@ export async function createAttendanceReviewRequest(
   return withTenantContext(prisma, actor.organizationId, async (tx) => {
     const employee = await tx.employee.findFirst({
       where: { organizationId: actor.organizationId, userId: actor.userId },
-      select: { id: true, primaryWorkplaceId: true },
+      select: { id: true, fullName: true, primaryWorkplaceId: true },
     });
     if (!employee) {
       throw new AppError(
@@ -957,6 +959,18 @@ export async function createAttendanceReviewRequest(
       },
     });
 
+    await notifyBranchReviewersTx(tx, {
+      organizationId: actor.organizationId,
+      workplaceId: employee.primaryWorkplaceId,
+      employeeId: employee.id,
+      excludeUserId: actor.userId,
+      type: "ATTENDANCE_REVIEW_REQUESTED",
+      title: `Attendance review from ${employee.fullName}`,
+      body: `${data.requestType.replaceAll("_", " ").toLowerCase()} on ${data.workDate}.`,
+      entityType: "attendance_review_request",
+      entityId: req.id,
+    });
+
     await recordAuditEventTx(tx, {
       organizationId: actor.organizationId,
       actorType: "USER",
@@ -969,6 +983,14 @@ export async function createAttendanceReviewRequest(
         workDate: data.workDate,
       },
       correlationId,
+    });
+
+    publishInboxChange({
+      organizationId: actor.organizationId,
+      workplaceId: employee.primaryWorkplaceId,
+      entityType: "attendance_review_request",
+      entityId: req.id,
+      action: "created",
     });
 
     return req;
@@ -1255,6 +1277,27 @@ export async function reviewAttendanceRequest(
         existing.sessionId,
       );
     }
+
+    // Mark unread notifications for this request as READ for the reviewer (and clear for all?)
+    // Keep per-user unread strictly scoped: only mark the reviewer's own notifications read on decision.
+    await tx.notification.updateMany({
+      where: {
+        organizationId: actor.organizationId,
+        recipientUserId: actor.userId,
+        entityType: "attendance_review_request",
+        entityId: updated.id,
+        status: "UNREAD",
+      },
+      data: { status: "READ", readAt: new Date() },
+    });
+
+    publishInboxChange({
+      organizationId: actor.organizationId,
+      workplaceId: existing.workplaceId,
+      entityType: "attendance_review_request",
+      entityId: updated.id,
+      action: data.decision === "APPROVE" ? "approved" : "rejected",
+    });
 
     // Notify employee of the review outcome
     await tx.notification.create({

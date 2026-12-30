@@ -11,6 +11,7 @@ import type {
   LeaveLedgerEntryType,
   LeaveRequestStatus,
 } from "@prisma/client";
+import { useInboxContext } from "@/components/use-live-inbox";
 
 export interface LeaveTypeItem {
   id: string;
@@ -189,6 +190,13 @@ export function LeaveClient(props: {
   employees: Array<{ id: string; fullName: string; employeeCode: string }>;
 }) {
   const router = useRouter();
+  const { version: inboxVersion, refreshSummary } = useInboxContext();
+
+  useEffect(() => {
+    if (inboxVersion === 0) return;
+    router.refresh();
+  }, [inboxVersion, router]);
+
   const initialTab =
     !props.employeeLinked && props.canReview
       ? "approvals"
@@ -316,6 +324,7 @@ export function LeaveClient(props: {
       }
       setNotice("Leave request submitted and sent to your manager.");
       setReason("");
+      void refreshSummary();
       router.refresh();
     } finally {
       setSubmitting(false);

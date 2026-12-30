@@ -2,9 +2,15 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ComponentType, type FormEvent, type ReactNode } from "react";
+import { useState, type ComponentType, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from "react";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
+import {
+  LiveInboxProvider,
+  formatBadgeCount,
+  formatInboxAriaLabel,
+  useInboxContext,
+} from "@/components/use-live-inbox";
 import type { OrganizationRole } from "@prisma/client";
 import {
   IconCalendar,
@@ -186,12 +192,97 @@ export function AppShell({
 
   const initials = getInitials(user.displayName);
 
-  const bottomTabs = [
-    { href: "/home", label: "Home", Icon: IconHome },
-    { href: "/attendance", label: "Today", Icon: IconClock },
-    { href: "/leave", label: "Leave", Icon: IconSun },
-    { href: "/portal", label: "Me", Icon: IconPortal },
-  ];
+  const bottomTabs = canReviewAttendance
+    ? [
+        { href: "/home", label: "Home", Icon: IconHome },
+        { href: "/attendance/review", label: "Inbox", Icon: IconInbox },
+        { href: "/leave", label: "Leave", Icon: IconSun },
+        { href: "/rosters", label: "Rosters", Icon: IconCalendar },
+      ]
+    : [
+        { href: "/home", label: "Home", Icon: IconHome },
+        { href: "/attendance", label: "Today", Icon: IconClock },
+        { href: "/leave", label: "Leave", Icon: IconSun },
+        { href: "/portal", label: "Me", Icon: IconPortal },
+      ];
+
+  return (
+    <LiveInboxProvider
+      key={`${activeMembership.organizationId}:${activeMembership.role}:${activeMembership.workplaceId ?? "all"}`}
+      enabled={canReviewAttendance || activeMembership.role === "OWNER" || activeMembership.role === "ADMIN" || activeMembership.role === "MANAGER" || activeMembership.role === "HR_PAYROLL"}
+      organizationId={activeMembership.organizationId}
+    >
+      <AppShellFrame
+        user={user}
+        activeMembership={activeMembership}
+        memberships={memberships}
+        railItems={railItems}
+        mobileLinks={mobileLinks}
+        bottomTabs={bottomTabs}
+        isActivePath={isActivePath}
+        initials={initials}
+        globalSearch={globalSearch}
+        setGlobalSearch={setGlobalSearch}
+        handleSearchSubmit={handleSearchSubmit}
+        handleOrgSwitch={handleOrgSwitch}
+        handleSignOut={handleSignOut}
+        switching={switching}
+        switchError={switchError}
+        mobileMenuOpen={mobileMenuOpen}
+        setMobileMenuOpen={setMobileMenuOpen}
+        canManageOrg={canManageOrg}
+      >
+        {children}
+      </AppShellFrame>
+    </LiveInboxProvider>
+  );
+}
+
+function AppShellFrame(props: {
+  user: { displayName: string; email: string };
+  activeMembership: ShellMembership;
+  memberships: ShellMembership[];
+  railItems: RailItem[];
+  mobileLinks: RailItem[];
+  bottomTabs: Array<{ href: string; label: string; Icon: (p: { size?: number; className?: string }) => ReactNode }>;
+  isActivePath: (href: string) => boolean;
+  initials: string;
+  globalSearch: string;
+  setGlobalSearch: (v: string) => void;
+  handleSearchSubmit: (e: FormEvent) => void;
+  handleOrgSwitch: (id: string) => Promise<void>;
+  handleSignOut: () => Promise<void>;
+  switching: boolean;
+  switchError: string | null;
+  mobileMenuOpen: boolean;
+  setMobileMenuOpen: Dispatch<SetStateAction<boolean>>;
+  canManageOrg: boolean;
+  children: ReactNode;
+}) {
+  const {
+    user,
+    activeMembership,
+    memberships,
+    railItems,
+    mobileLinks,
+    bottomTabs,
+    isActivePath,
+    initials,
+    globalSearch,
+    setGlobalSearch,
+    handleSearchSubmit,
+    handleOrgSwitch,
+    handleSignOut,
+    switching,
+    switchError,
+    mobileMenuOpen,
+    setMobileMenuOpen,
+    canManageOrg,
+    children,
+  } = props;
+  const { unreadCount } = useInboxContext();
+  const badgeText = formatBadgeCount(unreadCount);
+  const inboxAriaLabel = formatInboxAriaLabel(unreadCount);
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[var(--canvas-bg)] text-[var(--text-primary)]">
@@ -213,11 +304,14 @@ export function AppShell({
         <nav className="flex-1 w-full px-1.5 flex flex-col items-center gap-1 overflow-y-auto">
           {railItems.map(({ href, label, Icon }) => {
             const active = isActivePath(href);
+            const isInbox = href === "/attendance/review";
             return (
               <Link
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
+                aria-label={isInbox ? inboxAriaLabel : undefined}
+                data-testid={isInbox ? "nav-inbox-desktop" : undefined}
                 className={cn(
                   "group relative flex w-full flex-col items-center justify-center gap-1 rounded-[10px] py-2 px-1 transition-all",
                   active
@@ -225,10 +319,21 @@ export function AppShell({
                     : "text-[#C7D2FE] hover:bg-white/[0.10] hover:text-white",
                 )}
               >
-                <Icon
-                  size={18}
-                  className={active ? "text-[#4F46E5]" : "text-[#A5B4FC] group-hover:text-white"}
-                />
+                <span className="relative flex items-center justify-center">
+                  <Icon
+                    size={18}
+                    className={active ? "text-[#4F46E5]" : "text-[#A5B4FC] group-hover:text-white"}
+                  />
+                  {isInbox && badgeText && (
+                    <span
+                      data-testid="inbox-badge-desktop"
+                      aria-hidden="true"
+                      className="absolute -right-3 -top-2 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#EF4444] px-1 text-[10px] font-bold leading-none text-white shadow-sm ring-2 ring-[#1E1B4B] tnum"
+                    >
+                      {badgeText}
+                    </span>
+                  )}
+                </span>
                 <span
                   className={cn(
                     "text-[10.5px] leading-none tracking-[0.01em]",
@@ -402,22 +507,37 @@ export function AppShell({
               </Link>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
-              {mobileLinks.map(({ href, label, Icon }) => (
-                <Link
-                  key={href}
-                  href={href}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={cn(
-                    "flex items-center gap-2 rounded-[8px] px-3 py-2 text-xs font-medium",
-                    isActivePath(href)
-                      ? "bg-white text-[#1E1B4B] font-semibold"
-                      : "text-[#E0E7FF] hover:bg-white/10",
-                  )}
-                >
-                  <Icon size={14} />
-                  {label}
-                </Link>
-              ))}
+              {mobileLinks.map(({ href, label, Icon }) => {
+                const isInbox = href === "/attendance/review";
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    aria-label={isInbox ? inboxAriaLabel : undefined}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={cn(
+                      "flex items-center justify-between gap-2 rounded-[8px] px-3 py-2 text-xs font-medium",
+                      isActivePath(href)
+                        ? "bg-white text-[#1E1B4B] font-semibold"
+                        : "text-[#E0E7FF] hover:bg-white/10",
+                    )}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Icon size={14} />
+                      {label}
+                    </span>
+                    {isInbox && badgeText && (
+                      <span
+                        data-testid="inbox-badge-drawer"
+                        aria-hidden="true"
+                        className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#EF4444] px-1 text-[10px] font-bold leading-none text-white tnum"
+                      >
+                        {badgeText}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
             </div>
           </nav>
         )}
@@ -443,10 +563,13 @@ export function AppShell({
         <div className="grid grid-cols-4 gap-1 px-2 py-1.5">
           {bottomTabs.map(({ href, label, Icon }) => {
             const active = isActivePath(href);
+            const isInbox = href === "/attendance/review";
             return (
               <Link
                 key={href}
                 href={href}
+                aria-label={isInbox ? inboxAriaLabel : undefined}
+                data-testid={isInbox ? "nav-inbox-mobile" : undefined}
                 className={cn(
                   "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[9px] text-[11px] font-semibold transition-colors",
                   active
@@ -454,7 +577,18 @@ export function AppShell({
                     : "text-[#6B7280] hover:bg-[#F4F5F9]",
                 )}
               >
-                <Icon size={17} />
+                <span className="relative flex items-center justify-center">
+                  <Icon size={17} />
+                  {isInbox && badgeText && (
+                    <span
+                      data-testid="inbox-badge-mobile"
+                      aria-hidden="true"
+                      className="absolute -right-3 -top-1.5 flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-[#EF4444] px-1 text-[9.5px] font-bold leading-none text-white ring-2 ring-white tnum"
+                    >
+                      {badgeText}
+                    </span>
+                  )}
+                </span>
                 <span>{label}</span>
               </Link>
             );
