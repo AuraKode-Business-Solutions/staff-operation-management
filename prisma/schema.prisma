@@ -192,6 +192,8 @@ enum AttendanceRequestType {
   UNSCHEDULED_PUNCH
   BREAK_CORRECTION
   OVERTIME_APPROVAL
+  KIOSK_OFFLINE_REVIEW
+  POS_SYNC_REVIEW
 }
 
 enum BreakEventType {
@@ -284,6 +286,10 @@ model Organization {
   leaveTypes          LeaveType[]
   leaveLedgerEntries  LeaveLedgerEntry[]
   leaveRequests       LeaveRequest[]
+  employeeCredentials EmployeeCredential[]
+  posDeviceMappings   PosIntegrationMapping[]
+  posEmployeeMappings PosEmployeeMapping[]
+  posSyncEvents       PosSyncEvent[]
   auditEvents         SystemAuditEvent[]
 
   @@map("organizations")
@@ -339,6 +345,7 @@ model Workplace {
   attendanceReviews   AttendanceReviewRequest[]
   dailyRecords        AttendanceDailyRecord[]
   leaveRequests       LeaveRequest[]
+  posDeviceMappings   PosIntegrationMapping[]
 
   @@unique([organizationId, id], map: "workplaces_org_id_id_key")
   @@unique([organizationId, code], map: "workplaces_org_id_code_key")
@@ -392,6 +399,7 @@ model UserAccount {
   approvedAdjustments     AttendanceAdjustment[]       @relation("AdjustmentApprover")
   leaveLedgerEntries      LeaveLedgerEntry[]           @relation("LeaveLedgerActor")
   reviewedLeaveRequests   LeaveRequest[]               @relation("LeaveReviewer")
+  revokedDevices          DeviceRegistration[]         @relation("DeviceRevoker")
 
   @@map("user_accounts")
 }
@@ -513,6 +521,8 @@ model Employee {
   dailyRecords        AttendanceDailyRecord[]
   leaveLedgerEntries  LeaveLedgerEntry[]
   leaveRequests       LeaveRequest[]
+  kioskCredential     EmployeeCredential?
+  posMappings         PosEmployeeMapping[]
 
   @@unique([organizationId, id], map: "employees_org_id_id_key")
   @@unique([organizationId, employeeCode], map: "employees_org_id_code_key")
@@ -550,26 +560,136 @@ model OrganizationInvite {
   @@map("organization_invites")
 }
 
-/// Shared kiosk device registry. Device pairing, PIN auth, and revocation are deferred to Phase 8.
+/// Shared kiosk device registry with branch-scoped pairing, bearer token auth, and revocation (Phase 8).
 model DeviceRegistration {
-  id              String       @id @default(uuid()) @db.Uuid
-  organizationId  String       @map("organization_id") @db.Uuid
-  workplaceId     String       @map("workplace_id") @db.Uuid
-  deviceCode      String       @map("device_code")
-  label           String
-  type            DeviceType   @default(KIOSK)
-  status          DeviceStatus @default(DISCONNECTED)
-  lastHeartbeatAt DateTime?    @map("last_heartbeat_at") @db.Timestamptz(3)
-  isSynthetic     Boolean      @default(false) @map("is_synthetic")
-  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @map("organization_id") @db.Uuid
+  workplaceId      String       @map("workplace_id") @db.Uuid
+  deviceCode       String       @map("device_code")
+  label            String
+  type             DeviceType   @default(KIOSK)
+  status           DeviceStatus @default(DISCONNECTED)
+  pairingCodeHash  String?      @map("pairing_code_hash")
+  pairingTokenHash String?      @unique @map("pairing_token_hash")
+  pairingExpiresAt DateTime?    @map("pairing_expires_at") @db.Timestamptz(3)
+  pairedAt         DateTime?    @map("paired_at") @db.Timestamptz(3)
+  revokedAt        DateTime?    @map("revoked_at") @db.Timestamptz(3)
+  revokedByUserId  String?      @map("revoked_by_user_id") @db.Uuid
+  revokedReason    String?      @map("revoked_reason")
+  lastHeartbeatAt  DateTime?    @map("last_heartbeat_at") @db.Timestamptz(3)
+  isSynthetic      Boolean      @default(false) @map("is_synthetic")
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  workplace    Workplace    @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+  organization      Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workplace         Workplace               @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+  revokedBy         UserAccount?            @relation("DeviceRevoker", fields: [revokedByUserId], references: [id], onDelete: SetNull)
+  punches           AttendancePunchEvent[]
+  posDeviceMappings PosIntegrationMapping[]
 
+  @@unique([organizationId, id], map: "device_registrations_org_id_id_key")
   @@unique([organizationId, deviceCode], map: "device_registrations_org_code_key")
   @@index([organizationId, status], map: "device_registrations_org_status_idx")
   @@map("device_registrations")
+}
+
+/// Non-PII hash-indexed lookup table mapping opaque kiosk/POS secrets to tenant IDs
+/// without bypassing FORCE ROW LEVEL SECURITY on domain tables (Phase 8).
+model DeviceSecretRoute {
+  id             String    @id @default(uuid()) @db.Uuid
+  secretHash     String    @unique @map("secret_hash")
+  purpose        String // PAIR_CODE | DEVICE_TOKEN | POS_API_KEY
+  organizationId String    @map("organization_id") @db.Uuid
+  targetId       String    @map("target_id") @db.Uuid
+  expiresAt      DateTime? @map("expires_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([organizationId, targetId], map: "device_secret_routes_org_target_idx")
+  @@map("device_secret_routes")
+}
+
+/// Salted scrypt PIN & SHA-256 badge credential per employee for shared kiosk check-ins (Phase 8).
+model EmployeeCredential {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  employeeId     String    @map("employee_id") @db.Uuid
+  pinHash        String?   @map("pin_hash")
+  badgeCodeHash  String?   @map("badge_code_hash")
+  badgeLast4     String?   @map("badge_last4")
+  failedAttempts Int       @default(0) @map("failed_attempts")
+  lockedUntil    DateTime? @map("locked_until") @db.Timestamptz(3)
+  isActive       Boolean   @default(true) @map("is_active")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, employeeId], map: "employee_credentials_org_emp_key")
+  @@unique([organizationId, badgeCodeHash], map: "employee_credentials_org_badge_key")
+  @@map("employee_credentials")
+}
+
+/// POS device/register to branch mapping for the POS attendance adapter (Phase 8).
+model PosIntegrationMapping {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  provider         String   @default("SANDBOX_POS")
+  externalDeviceId String   @map("external_device_id")
+  workplaceId      String   @map("workplace_id") @db.Uuid
+  deviceId         String?  @map("device_id") @db.Uuid
+  apiKeyHash       String   @map("api_key_hash")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workplace    Workplace           @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+  device       DeviceRegistration? @relation(fields: [organizationId, deviceId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, provider, externalDeviceId], map: "pos_device_mappings_org_prov_ext_key")
+  @@map("pos_integration_mappings")
+}
+
+/// POS external staff ID to internal employee mapping (Phase 8).
+model PosEmployeeMapping {
+  id                 String   @id @default(uuid()) @db.Uuid
+  organizationId     String   @map("organization_id") @db.Uuid
+  provider           String   @default("SANDBOX_POS")
+  externalEmployeeId String   @map("external_employee_id")
+  employeeId         String   @map("employee_id") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, provider, externalEmployeeId], map: "pos_employee_mappings_org_prov_ext_key")
+  @@map("pos_employee_mappings")
+}
+
+/// Idempotent POS ingestion log preserving external payload traceability (Phase 8).
+model PosSyncEvent {
+  id                 String         @id @default(uuid()) @db.Uuid
+  organizationId     String         @map("organization_id") @db.Uuid
+  provider           String
+  externalEventId    String         @map("external_event_id")
+  externalDeviceId   String         @map("external_device_id")
+  externalEmployeeId String         @map("external_employee_id")
+  direction          PunchDirection
+  capturedAtUtc      DateTime       @map("captured_at_utc") @db.Timestamptz(3)
+  receivedAtUtc      DateTime       @default(now()) @map("received_at_utc") @db.Timestamptz(3)
+  status             String
+  errorReason        String?        @map("error_reason")
+  punchEventId       String?        @map("punch_event_id") @db.Uuid
+  payload            Json           @default("{}")
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, provider, externalEventId], map: "pos_sync_events_org_prov_evt_key")
+  @@index([organizationId, receivedAtUtc(sort: Desc)], map: "pos_sync_events_org_received_idx")
+  @@map("pos_sync_events")
 }
 
 /// Append-only structural audit event log.
@@ -969,6 +1089,11 @@ model AttendancePunchEvent {
   punchStatus               PunchStatus      @map("punch_status")
   decisionReason            String           @map("decision_reason")
   isSimulatedLocation       Boolean          @default(false) @map("is_simulated_location")
+  deviceId                  String?          @map("device_id") @db.Uuid
+  capturedAtUtc             DateTime?        @map("captured_at_utc") @db.Timestamptz(3)
+  receivedAtUtc             DateTime?        @map("received_at_utc") @db.Timestamptz(3)
+  sourceChannel             String           @default("MOBILE") @map("source_channel")
+  externalRef               String?          @map("external_ref")
   createdAt                 DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
 
   organization       Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -977,6 +1102,7 @@ model AttendancePunchEvent {
   scheduledWorkplace Workplace?                @relation("PunchScheduledWorkplace", fields: [organizationId, scheduledWorkplaceId], references: [organizationId, id], onDelete: Restrict)
   matchedWorkplace   Workplace?                @relation("PunchMatchedWorkplace", fields: [organizationId, matchedWorkplaceId], references: [organizationId, id], onDelete: Restrict)
   shiftRevision      ShiftAssignmentRevision?  @relation(fields: [organizationId, shiftAssignmentRevisionId], references: [organizationId, id], onDelete: Restrict)
+  device             DeviceRegistration?       @relation(fields: [organizationId, deviceId], references: [organizationId, id], onDelete: Restrict)
   reviews            AttendanceReviewRequest[]
 
   @@unique([organizationId, id], map: "attendance_punch_events_org_id_id_key")

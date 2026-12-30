@@ -37,6 +37,7 @@ import { STARTER_TEMPLATES } from "../src/modules/templates/catalog";
 import type { ActorScope } from "../src/modules/auth/permissions";
 import { seedPhase6DemoScenarios } from "./seed-demo-phase6";
 import { seedPhase7DemoScenarios } from "./seed-demo-phase7";
+import { seedPhase8DemoScenarios } from "./seed-demo-phase8";
 
 if (process.env.NODE_ENV === "production") {
   throw new Error("Refusing to run demo seed when NODE_ENV=production.");
@@ -379,6 +380,12 @@ const REQUIRED_DEMO_TABLES = [
   "leave_types",
   "leave_requests",
   "leave_ledger_entries",
+  "device_registrations",
+  "device_secret_routes",
+  "employee_credentials",
+  "pos_integration_mappings",
+  "pos_employee_mappings",
+  "pos_sync_events",
 ] as const;
 
 async function assertDemoDatabaseAndMigrations(
@@ -930,6 +937,15 @@ async function main() {
       empMeeraId: empMeera.id,
       empKabirId: empKabir.id,
       todayIso,
+    });
+
+    // Seed repeatable Phase 8 Central Roastery kiosk, local PINs/badges, and Sandbox POS mappings
+    await seedPhase8DemoScenarios(prisma, {
+      orgId: org1.id,
+      roasteryId: roastery.id,
+      empAnanyaId: empAnanya.id,
+      empVikramId: empVikram.id,
+      empKabirId: empKabir.id,
     });
 
     // --- Organization 2: Brightleaf Retail Studio (for org switcher & separation) ---
