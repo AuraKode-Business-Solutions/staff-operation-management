@@ -37,7 +37,12 @@ export type Permission =
   | "roster:write"
   | "roster:holiday:write"
   | "swap:request"
-  | "swap:review";
+  | "swap:review"
+  | "attendance:punch:self"
+  | "attendance:read:all"
+  | "attendance:read:branch"
+  | "attendance:read:self"
+  | "attendance:review";
 
 const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
   OWNER: [
@@ -68,6 +73,10 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "roster:holiday:write",
     "swap:request",
     "swap:review",
+    "attendance:punch:self",
+    "attendance:read:all",
+    "attendance:read:self",
+    "attendance:review",
   ],
   ADMIN: [
     "org:settings:read",
@@ -96,6 +105,10 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "roster:holiday:write",
     "swap:request",
     "swap:review",
+    "attendance:punch:self",
+    "attendance:read:all",
+    "attendance:read:self",
+    "attendance:review",
   ],
   HR_PAYROLL: [
     "branch:read",
@@ -114,6 +127,10 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "roster:write",
     "roster:holiday:write",
     "swap:review",
+    "attendance:punch:self",
+    "attendance:read:all",
+    "attendance:read:self",
+    "attendance:review",
   ],
   FINANCE: [
     "branch:read",
@@ -122,6 +139,9 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "employee:read:self",
     "roster:read:all",
     "roster:read:self",
+    "attendance:punch:self",
+    "attendance:read:all",
+    "attendance:read:self",
   ],
   MANAGER: [
     "branch:read",
@@ -136,6 +156,10 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "roster:holiday:write",
     "swap:request",
     "swap:review",
+    "attendance:punch:self",
+    "attendance:read:branch",
+    "attendance:read:self",
+    "attendance:review",
   ],
   EMPLOYEE: [
     "branch:read",
@@ -144,6 +168,8 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "policy:read",
     "roster:read:self",
     "swap:request",
+    "attendance:punch:self",
+    "attendance:read:self",
   ],
   FIELD_REP: [
     "branch:read",
@@ -152,6 +178,8 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "policy:read",
     "roster:read:self",
     "swap:request",
+    "attendance:punch:self",
+    "attendance:read:self",
   ],
 };
 

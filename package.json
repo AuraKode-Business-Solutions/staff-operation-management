@@ -26,6 +26,8 @@
     "db:migrate:dev": "prisma migrate dev",
     "db:migrate:status": "prisma migrate status",
     "db:seed": "tsx prisma/seed.ts",
+    "demo:seed": "tsx prisma/seed-demo.ts",
+    "demo:refresh": "tsx prisma/seed-demo.ts --refresh-dates",
     "db:validate": "prisma validate",
     "ci": "pnpm db:validate && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm build:worker"
   },
