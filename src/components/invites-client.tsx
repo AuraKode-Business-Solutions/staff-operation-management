@@ -99,14 +99,22 @@ export function InvitesClient({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">
-          Invite your team
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Create a secure one-time sign-up link for a branch manager or team
-          member. Only the invited email address can accept it.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">
+            Invite your team
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Create a secure one-time sign-up link for a branch manager or team
+            member. Only the invited email address can accept it.
+          </p>
+        </div>
+        <a
+          href="/help#getting-started"
+          className="inline-flex min-h-[38px] items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          How to use
+        </a>
       </div>
 
       <form

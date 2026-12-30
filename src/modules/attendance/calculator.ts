@@ -444,7 +444,7 @@ export function calculateDailyAttendance(input: DailyCalcInput): DailyCalcResult
   } else if (isEarlyDeparture) {
     employeeStatusMessage = `Shift complete · Left ${earlyDepartureMinutes}m early`;
   } else {
-    employeeStatusMessage = `Shift complete · ${formatDurationMinutes(netWorkingMinutes)} net work`;
+    employeeStatusMessage = `Shift complete · ${formatDurationMinutes(netWorkingMinutes)} worked after breaks`;
   }
 
   return {

@@ -66,7 +66,7 @@ export default async function PortalPage() {
       memberships={ctx.memberships}
       enabledCapabilities={enabledCapabilities}
     >
-      <div className="mx-auto max-w-2xl space-y-5">
+      <div className="w-full space-y-5">
         <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
@@ -82,6 +82,12 @@ export default async function PortalPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <Link
+              href="/help#employees"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-outline-soft bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-surface-container"
+            >
+              How to use
+            </Link>
             <Link
               href="/leave#request-leave"
               className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-brand-primary px-4 py-2 text-sm font-semibold text-white hover:opacity-95"
@@ -102,7 +108,8 @@ export default async function PortalPage() {
             This account isn&apos;t linked to an active staff profile yet. You can manage staff schedules, leave approvals, and settings from the navigation menu.
           </div>
         ) : (
-          <>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+            <div className="space-y-5 lg:col-span-5">
             {/* Today's attendance banner */}
             <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
               <div className="flex items-center justify-between gap-3">
@@ -167,6 +174,8 @@ export default async function PortalPage() {
               )}
             </section>
 
+            </div>
+            <div className="space-y-5 lg:col-span-7">
             {/* Upcoming 7-day schedule with approved leave */}
             <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
               <div className="flex items-center justify-between">
@@ -321,7 +330,8 @@ export default async function PortalPage() {
                 </div>
               )}
             </section>
-          </>
+            </div>
+          </div>
         )}
       </div>
     </AppShell>

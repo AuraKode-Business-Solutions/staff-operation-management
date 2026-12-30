@@ -737,12 +737,18 @@ export function RostersClient(props: {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:flex-nowrap">
+          <a
+            href="/help#managers"
+            className="inline-flex min-h-[38px] items-center whitespace-nowrap rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            How to use
+          </a>
           {props.canWrite && (
             <button
               type="button"
               onClick={() => setShowNewRoster((v) => !v)}
-              className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="whitespace-nowrap rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               {showNewRoster ? "Cancel" : "+ New schedule"}
             </button>
@@ -752,7 +758,7 @@ export function RostersClient(props: {
               type="button"
               disabled={busy || errorConflicts.length > 0 || !needsPublish}
               onClick={() => void handlePublishRoster()}
-              className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
+              className="whitespace-nowrap rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {selectedRoster.status === "DRAFT"
                 ? "Publish roster"

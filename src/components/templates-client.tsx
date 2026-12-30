@@ -160,7 +160,7 @@ export function TemplatesClient({
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <h3 className="mb-2 text-xs font-semibold uppercase text-slate-500">
-                Capabilities
+                Included features
               </h3>
               <table className="w-full text-xs">
                 <tbody>
