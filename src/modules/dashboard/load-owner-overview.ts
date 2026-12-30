@@ -79,6 +79,25 @@ export interface OverviewApproval {
   requiredStaffCount: number;
 }
 
+export interface OverviewHoliday {
+  id: string;
+  name: string;
+  dateIso: string;
+  dayLabel: string;
+  monthLabel: string;
+  workplaceName: string | null;
+}
+
+export interface OverviewUpcomingLeave {
+  id: string;
+  employeeName: string;
+  employeeCode: string;
+  workplaceName: string;
+  leaveTypeName: string;
+  dateLabel: string;
+  status: string;
+}
+
 export interface OwnerOverviewData {
   organizationId: string;
   organizationName: string;
@@ -90,9 +109,12 @@ export interface OwnerOverviewData {
   currentTimeMinutes: number;
   currentTimeLabel: string;
   timezone: string;
+  totalActiveStaff: number;
   branches: OverviewBranch[];
   staffRows: OverviewStaffRow[];
   approvals: OverviewApproval[];
+  upcomingHolidays: OverviewHoliday[];
+  upcomingLeaves: OverviewUpcomingLeave[];
   enabledCapabilities: string[];
 }
 
@@ -187,9 +209,11 @@ export async function loadOwnerOverview(
 
     const [
       workplaces,
+      totalActiveStaff,
       sessionsToday,
       assignmentsWindow,
       holidaysToday,
+      upcomingHolidayRows,
       leaveRequests,
       attendanceReviews,
       ledgerAgg,
@@ -207,6 +231,13 @@ export async function loadOwnerOverview(
           code: true,
           timezone: true,
           geofenceRadiusMeters: true,
+        },
+      }),
+      tx.employee.count({
+        where: {
+          organizationId,
+          status: "ACTIVE",
+          ...(isManager && workplaceId ? { primaryWorkplaceId: workplaceId } : {}),
         },
       }),
       tx.attendanceSession.findMany({
@@ -252,6 +283,17 @@ export async function loadOwnerOverview(
       tx.branchHoliday.findMany({
         where: { organizationId, holidayDate: todayDate },
         select: { workplaceId: true, name: true },
+      }),
+      tx.branchHoliday.findMany({
+        where: { organizationId, holidayDate: { gte: todayDate } },
+        orderBy: { holidayDate: "asc" },
+        take: 4,
+        select: {
+          id: true,
+          name: true,
+          holidayDate: true,
+          workplace: { select: { name: true } },
+        },
       }),
       tx.leaveRequest.findMany({
         where: { organizationId, ...wpFilter },
@@ -645,10 +687,50 @@ export async function loadOwnerOverview(
       };
     });
 
+    const upcomingHolidays: OverviewHoliday[] = upcomingHolidayRows.map((h) => ({
+      id: h.id,
+      name: h.name,
+      dateIso: h.holidayDate.toISOString().slice(0, 10),
+      dayLabel: h.holidayDate.toLocaleDateString("en-IN", { day: "numeric", timeZone: "UTC" }),
+      monthLabel: h.holidayDate.toLocaleDateString("en-IN", { month: "short", timeZone: "UTC" }).toUpperCase(),
+      workplaceName: h.workplace?.name ?? null,
+    }));
+
+    const upcomingLeaves: OverviewUpcomingLeave[] = leaveRequests
+      .filter(
+        (l) =>
+          (l.status === "APPROVED" || l.status === "PENDING") &&
+          l.endDate.toISOString().slice(0, 10) >= todayIso,
+      )
+      .slice(0, 4)
+      .map((l) => {
+        const s = l.startDate.toISOString().slice(0, 10);
+        const e = l.endDate.toISOString().slice(0, 10);
+        return {
+          id: l.id,
+          employeeName: l.employee.fullName,
+          employeeCode: l.employee.employeeCode,
+          workplaceName: l.workplace.name,
+          leaveTypeName: l.leaveType.name,
+          dateLabel:
+            s === e
+              ? new Date(`${s}T00:00:00.000Z`).toLocaleDateString("en-IN", {
+                  day: "numeric",
+                  month: "short",
+                  timeZone: "UTC",
+                })
+              : `${new Date(`${s}T00:00:00.000Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })} – ${new Date(`${e}T00:00:00.000Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })}`,
+          status: l.status === "APPROVED" ? "Approved" : "Pending",
+        };
+      });
+
     return {
+      totalActiveStaff,
       branches,
       staffRows,
       approvals,
+      upcomingHolidays,
+      upcomingLeaves,
       timezone: tz,
       currentTimeMinutes: clock.minutes,
       currentTimeLabel: clock.label,
@@ -666,9 +748,12 @@ export async function loadOwnerOverview(
     currentTimeMinutes: data.currentTimeMinutes,
     currentTimeLabel: data.currentTimeLabel,
     timezone: data.timezone,
+    totalActiveStaff: data.totalActiveStaff,
     branches: data.branches,
     staffRows: data.staffRows,
     approvals: data.approvals,
+    upcomingHolidays: data.upcomingHolidays,
+    upcomingLeaves: data.upcomingLeaves,
     enabledCapabilities,
   };
 }
