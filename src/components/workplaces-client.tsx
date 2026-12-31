@@ -280,7 +280,7 @@ export function WorkplacesClient({
         <div className="flex flex-wrap items-center gap-2">
           <a
             href="/help#getting-started"
-            className="inline-flex min-h-[38px] items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-[38px] items-center rounded-[8px] border border-[var(--border-strong)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] sm:hidden"
           >
             How to use
           </a>
@@ -760,89 +760,117 @@ export function WorkplacesClient({
       )}
 
       {workplaces.length > 1 && employees.length > 0 && (
-        <section className="space-y-4 rounded-xl border border-[var(--border)] bg-white p-5">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">
+        <section className="keka-card p-5 space-y-4">
+          <div className="border-b border-[var(--border)] pb-3">
+            <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
               Extra approved locations
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[var(--text-muted)]">
               Let someone check in at a second branch in addition to their home
               location.
             </p>
           </div>
-          {canManageAlternates && (
-            <form
-              onSubmit={(e) => void handleAssignAlternate(e)}
-              className="grid gap-3 sm:grid-cols-4"
-            >
-              <select
-                aria-label="Employee"
-                value={altEmpId}
-                onChange={(e) => setAltEmpId(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+          <div className="grid gap-5 lg:grid-cols-12 lg:items-start">
+            {canManageAlternates && (
+              <form
+                onSubmit={(e) => void handleAssignAlternate(e)}
+                className="lg:col-span-5 grid gap-3 sm:grid-cols-2"
               >
-                {employees.map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {emp.fullName}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Alternate workplace"
-                value={altWpId}
-                onChange={(e) => setAltWpId(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-              >
-                {workplaces.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
-              <input
-                aria-label="Reason"
-                placeholder="Reason (optional)"
-                value={altReason}
-                onChange={(e) => setAltReason(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <button
-                type="submit"
-                disabled={busy}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Approve location
-              </button>
-            </form>
-          )}
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)]">
+                    Team member
+                  </label>
+                  <select
+                    aria-label="Employee"
+                    value={altEmpId}
+                    onChange={(e) => setAltEmpId(e.target.value)}
+                    className="mt-1 w-full rounded-[8px] border border-[var(--border-strong)] bg-white px-3 py-2 text-sm"
+                  >
+                    {employees.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.fullName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)]">
+                    Extra location
+                  </label>
+                  <select
+                    aria-label="Alternate workplace"
+                    value={altWpId}
+                    onChange={(e) => setAltWpId(e.target.value)}
+                    className="mt-1 w-full rounded-[8px] border border-[var(--border-strong)] bg-white px-3 py-2 text-sm"
+                  >
+                    {workplaces.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)]">
+                    Reason (optional)
+                  </label>
+                  <input
+                    aria-label="Reason"
+                    placeholder="e.g. Cross-branch cover shifts"
+                    value={altReason}
+                    onChange={(e) => setAltReason(e.target.value)}
+                    className="mt-1 w-full rounded-[8px] border border-[var(--border-strong)] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="h-[38px] w-full rounded-[8px] bg-[var(--accent)] px-4 text-xs font-semibold text-white hover:bg-[var(--accent-hover)] disabled:opacity-60"
+                  >
+                    Approve extra location
+                  </button>
+                </div>
+              </form>
+            )}
 
-          {alternates.length > 0 && (
-            <ul className="divide-y divide-slate-100 text-xs">
-              {alternates.map((a) => (
-                <li
-                  key={a.id}
-                  className="flex items-center justify-between py-2.5"
-                >
-                  <span>
-                    <strong className="text-slate-900">
-                      {a.employee.fullName}
-                    </strong>{" "}
-                    can also check in at {a.workplace.name}
-                    {a.reason ? ` (${a.reason})` : ""}
-                  </span>
-                  {canManageAlternates && (
-                    <button
-                      type="button"
-                      onClick={() => void handleRemoveAlternate(a.id)}
-                      className="text-red-700 hover:underline"
+            <div className="lg:col-span-7">
+              {alternates.length === 0 ? (
+                <div className="rounded-[9px] border border-dashed border-[var(--border-strong)] bg-[var(--surface-subtle)] p-6 text-center text-xs text-[var(--text-muted)]">
+                  No extra locations approved yet.
+                </div>
+              ) : (
+                <ul className="divide-y divide-[var(--border)] rounded-[9px] border border-[var(--border)] text-xs">
+                  {alternates.map((a) => (
+                    <li
+                      key={a.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
                     >
-                      Remove
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
+                      <span>
+                        <strong className="text-[var(--text-primary)]">
+                          {a.employee.fullName}
+                        </strong>{" "}
+                        can also check in at{" "}
+                        <strong className="text-[var(--accent)]">
+                          {a.workplace.name}
+                        </strong>
+                        {a.reason ? ` (${a.reason})` : ""}
+                      </span>
+                      {canManageAlternates && (
+                        <button
+                          type="button"
+                          onClick={() => void handleRemoveAlternate(a.id)}
+                          className="font-semibold text-[var(--err-text)] hover:underline"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
         </section>
       )}
     </div>

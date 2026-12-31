@@ -307,7 +307,7 @@ export function KioskAdminClient(props: {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/help#kiosk"
-            className="inline-flex min-h-[38px] items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)]"
+            className="inline-flex min-h-[38px] items-center rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] sm:hidden"
           >
             How to use
           </Link>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
+import { AuthShell } from "@/components/auth-shell";
 import { authClient } from "@/lib/auth-client";
 
 function sanitizeNextPath(next: string | null): string {
@@ -44,83 +45,81 @@ function SignInForm() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-12">
-      <div className="rounded-lg border border-[var(--border)] bg-white p-6 shadow-sm">
-        <h1 className="text-xl font-semibold text-slate-900">Sign in</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Staff Operations Platform — database-backed session login.
-        </p>
-
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-6 space-y-4">
-          <div>
-            <label
-              htmlFor="signin-email"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Email
-            </label>
-            <input
-              id="signin-email"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="signin-password"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Password
-            </label>
-            <input
-              id="signin-password"
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none"
-            />
-          </div>
-
-          {error && (
-            <div
-              role="alert"
-              className="rounded-md bg-[var(--err-bg)] px-3 py-2 text-sm text-[var(--err-text)]"
-            >
-              {error}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] disabled:opacity-60"
+    <AuthShell
+      eyebrow="Welcome back"
+      title="Sign in"
+      subtitle="Use your work email and password to open your team workspace."
+    >
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+        <div>
+          <label
+            htmlFor="signin-email"
+            className="block text-xs font-semibold text-[var(--text-secondary)]"
           >
-            {submitting ? "Signing in..." : "Sign in"}
-          </button>
-        </form>
+            Email
+          </label>
+          <input
+            id="signin-email"
+            type="email"
+            required
+            autoComplete="email"
+            placeholder="you@company.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="mt-1.5 w-full rounded-[8px] border border-[var(--border-strong)] bg-white px-3.5 py-2.5 text-sm focus:border-[var(--accent)] focus:outline-none"
+          />
+        </div>
 
-        <p className="mt-4 text-center text-sm text-slate-600">
-          Need an account?{" "}
-          <Link
-            href={
-              nextPath !== "/employees"
-                ? `/sign-up?next=${encodeURIComponent(nextPath)}`
-                : "/sign-up"
-            }
-            className="font-medium text-[var(--accent)] underline underline-offset-2"
+        <div>
+          <label
+            htmlFor="signin-password"
+            className="block text-xs font-semibold text-[var(--text-secondary)]"
           >
-            Create account
-          </Link>
-        </p>
-      </div>
-    </main>
+            Password
+          </label>
+          <input
+            id="signin-password"
+            type="password"
+            required
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="mt-1.5 w-full rounded-[8px] border border-[var(--border-strong)] bg-white px-3.5 py-2.5 text-sm focus:border-[var(--accent)] focus:outline-none"
+          />
+        </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="rounded-[8px] border border-[var(--err-border)] bg-[var(--err-bg)] px-3.5 py-2.5 text-sm text-[var(--err-text)]"
+          >
+            {error}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={submitting}
+          className="h-[42px] w-full rounded-[8px] bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--accent-hover)] shadow-[0_4px_12px_-4px_rgba(79,70,229,0.5)] disabled:opacity-60 transition-colors"
+        >
+          {submitting ? "Signing in..." : "Sign in"}
+        </button>
+      </form>
+
+      <p className="mt-5 text-center text-sm text-[var(--text-secondary)]">
+        Need an account?{" "}
+        <Link
+          href={
+            nextPath !== "/employees"
+              ? `/sign-up?next=${encodeURIComponent(nextPath)}`
+              : "/sign-up"
+          }
+          className="font-semibold text-[var(--accent)] hover:underline"
+        >
+          Create account
+        </Link>
+      </p>
+    </AuthShell>
   );
 }
 

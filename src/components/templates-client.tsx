@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { StatusTag } from "@/components/editorial-ui";
 
 interface TemplateCard {
   key: string;
@@ -101,141 +102,188 @@ export function TemplatesClient({
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-slate-900">
-          Starter Templates
-        </h1>
-        <p className="text-sm text-slate-600">
-          Current template: <strong>{currentTemplate}</strong>. Templates
-          prefill capabilities and default attendance policy rules—previewing
-          and confirming changes is required before overwriting settings.
-        </p>
-      </div>
+    <div className="w-full space-y-5">
+      <header className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border)] pb-4">
+        <div>
+          <h1 className="text-[24px] font-semibold tracking-[-0.025em] text-[var(--text-primary)] lg:text-[26px]">
+            Starter Templates
+          </h1>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+            Templates prefill features and default attendance rules. Previewing
+            and confirming changes is required before overwriting your setup.
+          </p>
+        </div>
+        <StatusTag tone="teal" dot>
+          Current: {currentTemplate.replaceAll("_", " ")}
+        </StatusTag>
+      </header>
 
       {error && (
         <div
           role="alert"
-          className="rounded-md bg-[var(--err-bg)] px-3 py-2 text-sm text-[var(--err-text)]"
+          className="rounded-[10px] border border-[var(--err-border)] bg-[var(--err-bg)] px-4 py-3 text-sm text-[var(--err-text)]"
         >
           {error}
         </div>
       )}
       {message && (
-        <div className="rounded-md bg-[var(--ok-bg)] px-3 py-2 text-sm text-[var(--ok-text)]">
+        <div
+          role="status"
+          className="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-bg)] px-4 py-3 text-sm text-[var(--ok-text)]"
+        >
           {message}
         </div>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {templates.map((t) => (
-          <article
-            key={t.key}
-            className="flex flex-col justify-between rounded-lg border border-[var(--border)] bg-white p-5"
-          >
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">{t.label}</h2>
-              <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                {t.description}
-              </p>
-            </div>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handlePreview(t.key)}
-              className="mt-4 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+        {templates.map((t) => {
+          const isCurrent = t.key === currentTemplate;
+          const isSelected = t.key === selectedKey;
+          return (
+            <article
+              key={t.key}
+              className={`keka-card flex flex-col justify-between p-5 transition-all ${
+                isSelected
+                  ? "border-[var(--accent)] ring-1 ring-[var(--accent)] bg-[#FAFBFF]"
+                  : "keka-card-interactive"
+              }`}
             >
-              Preview {t.label}
-            </button>
-          </article>
-        ))}
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+                    {t.label}
+                  </h2>
+                  {isCurrent && <StatusTag tone="ok" dot>Active</StatusTag>}
+                </div>
+                <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                  {t.description}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handlePreview(t.key)}
+                className={`mt-5 inline-flex h-[36px] items-center justify-center rounded-[8px] px-3.5 text-xs font-semibold transition-colors ${
+                  isSelected
+                    ? "bg-[var(--accent)] text-white"
+                    : "border border-[var(--border-strong)] bg-white text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                }`}
+              >
+                Preview {t.label}
+              </button>
+            </article>
+          );
+        })}
       </div>
 
       {preview && (
-        <section className="rounded-lg border border-[#C7D2FE] bg-white p-5 space-y-4">
-          <h2 className="text-sm font-semibold text-slate-900">
-            Preview changes: {preview.currentTemplate} → {preview.template.label}
-          </h2>
+        <section className="keka-card border-[var(--color-brand-indigo-border)] p-5 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
+            <h2 className="text-[16px] font-semibold text-[var(--text-primary)]">
+              Preview changes: {preview.currentTemplate.replaceAll("_", " ")} →{" "}
+              {preview.template.label}
+            </h2>
+            <StatusTag tone={preview.hasChanges ? "warn" : "ok"}>
+              {preview.hasChanges ? "Changes detected" : "Matches current"}
+            </StatusTag>
+          </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-5 md:grid-cols-2">
             <div>
-              <h3 className="mb-2 text-xs font-semibold uppercase text-slate-500">
+              <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
                 Included features
               </h3>
-              <table className="w-full text-xs">
-                <tbody>
-                  {preview.capabilityChanges.map((c) => (
-                    <tr
-                      key={c.field}
-                      className={c.changed ? "bg-amber-50 font-medium" : ""}
-                    >
-                      <td className="py-1 font-mono">{c.field}</td>
-                      <td className="py-1">{String(c.before)}</td>
-                      <td className="py-1">→ {String(c.after)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="overflow-x-auto rounded-[9px] border border-[var(--border)]">
+                <table className="w-full text-xs">
+                  <tbody className="divide-y divide-[var(--border)]">
+                    {preview.capabilityChanges.map((c) => (
+                      <tr
+                        key={c.field}
+                        className={c.changed ? "bg-[var(--warn-bg)] font-semibold" : ""}
+                      >
+                        <td className="px-3 py-2 font-mono">{c.field}</td>
+                        <td className="px-2 py-2 text-[var(--text-muted)]">
+                          {String(c.before)}
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          → {String(c.after)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
             <div>
-              <h3 className="mb-2 text-xs font-semibold uppercase text-slate-500">
-                Default Attendance Policy Rules
+              <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                Default attendance rules
               </h3>
-              <table className="w-full text-xs">
-                <tbody>
-                  {preview.policyRuleChanges.map((p) => (
-                    <tr
-                      key={p.field}
-                      className={p.changed ? "bg-amber-50 font-medium" : ""}
-                    >
-                      <td className="py-1 font-mono">{p.field}</td>
-                      <td className="py-1">{JSON.stringify(p.before)}</td>
-                      <td className="py-1">→ {JSON.stringify(p.after)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="overflow-x-auto rounded-[9px] border border-[var(--border)]">
+                <table className="w-full text-xs">
+                  <tbody className="divide-y divide-[var(--border)]">
+                    {preview.policyRuleChanges.map((p) => (
+                      <tr
+                        key={p.field}
+                        className={p.changed ? "bg-[var(--warn-bg)] font-semibold" : ""}
+                      >
+                        <td className="px-3 py-2 font-mono">{p.field}</td>
+                        <td className="px-2 py-2 text-[var(--text-muted)]">
+                          {JSON.stringify(p.before)}
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          → {JSON.stringify(p.after)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 border-t border-slate-100 pt-4">
-            <label className="text-xs text-slate-700">
-              Effective from{" "}
-              <input
-                type="date"
-                value={effectiveFrom}
-                onChange={(e) => setEffectiveFrom(e.target.value)}
-                className="ml-1 rounded-md border border-slate-300 px-2 py-1 text-xs"
-              />
-            </label>
-            <label className="flex items-center gap-2 text-xs text-slate-800">
-              <input
-                type="checkbox"
-                checked={confirmed}
-                onChange={(e) => setConfirmed(e.target.checked)}
-              />
-              I confirm overwriting the current capability and default policy settings.
-            </label>
-            <button
-              type="button"
-              onClick={() => {
-                setPreview(null);
-                setSelectedKey(null);
-                setConfirmed(false);
-              }}
-              className="rounded-md border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={!confirmed || busy}
-              onClick={() => void handleApply()}
-              className="rounded-md bg-[var(--accent)] px-4 py-1.5 text-sm font-medium text-white hover:bg-[var(--accent-hover)] disabled:opacity-50"
-            >
-              Confirm &amp; Apply Template
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border)] pt-4">
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="text-xs font-medium text-[var(--text-secondary)]">
+                Apply from{" "}
+                <input
+                  type="date"
+                  value={effectiveFrom}
+                  onChange={(e) => setEffectiveFrom(e.target.value)}
+                  className="ml-1.5 rounded-[7px] border border-[var(--border-strong)] px-2.5 py-1.5 text-xs"
+                />
+              </label>
+              <label className="flex items-center gap-2 text-xs font-medium text-[var(--text-primary)]">
+                <input
+                  type="checkbox"
+                  checked={confirmed}
+                  onChange={(e) => setConfirmed(e.target.checked)}
+                />
+                I confirm overwriting current feature and default rule settings.
+              </label>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPreview(null);
+                  setSelectedKey(null);
+                  setConfirmed(false);
+                }}
+                className="inline-flex h-[38px] items-center rounded-[8px] border border-[var(--border-strong)] bg-white px-4 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!confirmed || busy}
+                onClick={() => void handleApply()}
+                className="inline-flex h-[38px] items-center rounded-[8px] bg-[var(--accent)] px-4 text-xs font-semibold text-white hover:bg-[var(--accent-hover)] disabled:opacity-50"
+              >
+                Confirm &amp; apply template
+              </button>
+            </div>
           </div>
         </section>
       )}
