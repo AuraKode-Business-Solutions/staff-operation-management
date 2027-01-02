@@ -41,6 +41,10 @@ export default async function PayrollPage(props: {
   const canWriteLedger = hasPermission(actor.role, "payroll:ledger:write");
   const canReadAllLedger = hasPermission(actor.role, "payroll:ledger:read:all");
   const canRunRead = hasPermission(actor.role, "payroll:run:read");
+  // Managers, employees, and field reps who only have personal pay access land on /my-pay instead of a team workspace.
+  if (!canRunRead) {
+    redirect("/my-pay");
+  }
   const canRunReview = hasPermission(actor.role, "payroll:run:review");
   const canRunApprove = hasPermission(actor.role, "payroll:run:approve");
   const canRunClose = hasPermission(actor.role, "payroll:run:close");

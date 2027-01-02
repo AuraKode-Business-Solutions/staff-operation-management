@@ -42,6 +42,8 @@ export async function seedPhase10DemoScenarios(
     empVikramId: string;
     empMeeraId: string;
     empAnanyaId: string;
+    managerUserId?: string;
+    barDeptId?: string;
   },
 ) {
   const ownerActor: ActorScope = {
@@ -108,6 +110,66 @@ export async function seedPhase10DemoScenarios(
           createdByUserId: params.ownerUserId,
         },
       });
+    }
+
+    // Link Branch Manager Priya (BL-006) to her own employee profile & salary so she can open "My Pay"
+    // while remaining blocked (403) from team Payroll routes and other staff figures.
+    if (params.managerUserId) {
+      let empPriya = await tx.employee.findFirst({
+        where: {
+          organizationId: params.orgId,
+          OR: [{ employeeCode: "BL-006" }, { userId: params.managerUserId }],
+        },
+      });
+      if (!empPriya) {
+        empPriya = await tx.employee.create({
+          data: {
+            id: randomUUID(),
+            organizationId: params.orgId,
+            employeeCode: "BL-006",
+            fullName: "Priya Menon",
+            email: "manager.roastery@brightleaf.demo.local",
+            jobTitle: "Branch Manager",
+            employmentType: "FULL_TIME",
+            primaryWorkplaceId: params.roasteryId,
+            departmentId: params.barDeptId ?? null,
+            userId: params.managerUserId,
+            joinDate: dDate("2026-01-01"),
+          },
+        });
+      } else if (empPriya.userId !== params.managerUserId) {
+        empPriya = await tx.employee.update({
+          where: { id: empPriya.id },
+          data: { userId: params.managerUserId },
+        });
+      }
+      const priyaRate = await tx.employeePayRate.findFirst({
+        where: {
+          organizationId: params.orgId,
+          employeeId: empPriya.id,
+          effectiveFrom: dDate("2026-01-01"),
+        },
+      });
+      if (!priyaRate) {
+        await tx.employeePayRate.create({
+          data: {
+            id: randomUUID(),
+            organizationId: params.orgId,
+            employeeId: empPriya.id,
+            rateType: "MONTHLY",
+            amountMinor: 4_650_000n, // INR 46,500.00/mo (INR 1,500/day in 31-day Jan)
+            currency: "INR",
+            overtimeMultiplierBps: 15000,
+            standardDailyMinutes: 480,
+            prorationMethod: "CALENDAR_DAYS",
+            roundingRule: "HALF_UP",
+            effectiveFrom: dDate("2026-01-01"),
+            effectiveTo: null,
+            reason: "Branch Manager monthly salary",
+            createdByUserId: params.ownerUserId,
+          },
+        });
+      }
     }
 
     // 2. Approved 1-day Unpaid Leave for Vikram on 2027-01-10 (-INR 1,000.00 in Jan 2027)

@@ -162,15 +162,17 @@ export default async function HelpPage() {
           linkLabel: "Request leave",
         },
         {
-          title: "Open your approved pay statement",
-          where: "Me → My statements (or /payroll?tab=statements)",
+          title: "Check your monthly pay and finalized statements",
+          where: "Sidebar / Bottom bar → My Pay (or Me → My Pay)",
           steps: [
-            "Open My statements to see every closed payroll period and revision.",
-            "Tap Open statement → to inspect your net pay, working hours, leave days, overtime, deductions, and payments recorded.",
+            "Open My Pay to see the current month and switch to earlier months using the period selector.",
+            "Estimated take-home pay is shown for open months — approved attendance fixes, overtime, or leave can change it before close. Items waiting for approval appear separately.",
+            "Final take-home pay is shown for closed months and matches your locked statement. Tap Open finalized statement → to view the full breakdown.",
+            "Paid shows bank or cash payments already recorded. Still owed is take-home pay minus payments recorded.",
           ],
-          outcome: "You see your exact approved pay and remaining balance for each locked period.",
-          href: "/payroll?tab=statements",
-          linkLabel: "Open My statements",
+          outcome: "You can clearly tell the difference between Estimated, Final, Already paid, and Still owed for every month.",
+          href: "/my-pay",
+          linkLabel: "Open My Pay",
         },
       ],
     },
@@ -182,7 +184,7 @@ export default async function HelpPage() {
       tasks: [
         {
           title: "Review discrepancies and close a payroll period",
-          where: "Sidebar → Pay → Payroll runs",
+          where: "Sidebar → Payroll → Payroll runs",
           steps: [
             "Set the start date, end date, and branch scope, then click Generate draft.",
             "Click Review payroll to check unresolved attendance, missing rates, and unapproved overtime.",
@@ -195,7 +197,7 @@ export default async function HelpPage() {
         },
         {
           title: "Download Excel, record payments, and handle late corrections",
-          where: "Sidebar → Pay → Payroll runs (closed run)",
+          where: "Sidebar → Payroll → Payroll runs (closed run)",
           steps: [
             "Click Download Excel (Rev N) for the 3-sheet workbook (Summary, Employee Breakdown with SUM formulas, and Line Trace).",
             "Under Record payment, enter the bank transfer amount, date, and reference (like UTR-2027-02) to update the remaining balance.",

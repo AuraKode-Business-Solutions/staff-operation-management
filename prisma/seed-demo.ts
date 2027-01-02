@@ -974,6 +974,8 @@ async function main() {
       empVikramId: empVikram.id,
       empMeeraId: empMeera.id,
       empAnanyaId: empAnanya.id,
+      managerUserId: userIds.manager!,
+      barDeptId: barDept.id,
     });
 
     // --- Organization 2: Brightleaf Retail Studio (for org switcher & separation) ---

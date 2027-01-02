@@ -11,7 +11,7 @@ import type { OrganizationRole } from "@prisma/client";
 import { getAuth } from "./auth";
 import { getPrisma } from "./db";
 import { AppError } from "./errors";
-import { withUserContext } from "./tenant";
+import { withTenantContext, withUserContext } from "./tenant";
 import {
   assertPermission,
   type ActorScope,
@@ -29,6 +29,7 @@ export interface UserMembershipSummary {
   role: OrganizationRole;
   workplaceId: string | null;
   workplaceName: string | null;
+  hasLinkedEmployee?: boolean;
 }
 
 export interface SessionContext {
@@ -37,6 +38,7 @@ export interface SessionContext {
   email: string;
   displayName: string;
   activeOrganizationId: string | null;
+  activeLinkedEmployeeId: string | null;
   memberships: UserMembershipSummary[];
   activeMembership: UserMembershipSummary | null;
 }
@@ -144,12 +146,31 @@ export async function getSessionContext(
     });
   }
 
+  let activeLinkedEmployeeId: string | null = null;
+  if (activeMembership) {
+    const emp = await withTenantContext(
+      prisma,
+      activeMembership.organizationId,
+      (tx) =>
+        tx.employee.findFirst({
+          where: {
+            organizationId: activeMembership!.organizationId,
+            userId: userRow.id,
+          },
+          select: { id: true },
+        }),
+    );
+    activeLinkedEmployeeId = emp?.id ?? null;
+    activeMembership.hasLinkedEmployee = Boolean(emp);
+  }
+
   return {
     sessionId: sessionResult.session.id,
     userId: userRow.id,
     email: userRow.email,
     displayName: userRow.displayName,
     activeOrganizationId: activeMembership?.organizationId ?? null,
+    activeLinkedEmployeeId,
     memberships,
     activeMembership,
   };

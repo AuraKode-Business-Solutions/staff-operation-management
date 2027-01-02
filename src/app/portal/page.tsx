@@ -69,10 +69,10 @@ export default async function PortalPage() {
 
           <div className="flex flex-wrap gap-2">
             <Link
-              href="/payroll?tab=statements"
+              href="/my-pay"
               className="inline-flex h-[38px] items-center justify-center rounded-[8px] border border-[var(--border-strong)] bg-white px-4 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]"
             >
-              My statements
+              My Pay
             </Link>
             <Link
               href="/attendance"

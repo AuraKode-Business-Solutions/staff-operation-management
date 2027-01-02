@@ -38,6 +38,7 @@ export interface ShellMembership {
   role: OrganizationRole;
   workplaceId: string | null;
   workplaceName: string | null;
+  hasLinkedEmployee?: boolean;
 }
 
 export interface AppShellProps {
@@ -106,6 +107,14 @@ export function AppShell({
     canManageOrg ||
     activeMembership.role === "HR_PAYROLL" ||
     activeMembership.role === "FINANCE";
+  const hasLinkedEmployee = Boolean(activeMembership.hasLinkedEmployee);
+  const canViewPersonalPay =
+    hasLinkedEmployee &&
+    (activeMembership.role === "EMPLOYEE" ||
+      activeMembership.role === "FIELD_REP" ||
+      activeMembership.role === "MANAGER" ||
+      canAccessPayroll);
+
   const railItems: RailItem[] = (
     [
       { href: "/home", label: "Home", show: true, Icon: IconHome },
@@ -126,8 +135,14 @@ export function AppShell({
       { href: "/leave", label: "Leave", show: true, Icon: IconSun },
       {
         href: "/payroll",
-        label: "Pay",
+        label: "Payroll",
         show: canAccessPayroll,
+        Icon: IconWallet,
+      },
+      {
+        href: "/my-pay",
+        label: "My Pay",
+        show: canViewPersonalPay,
         Icon: IconWallet,
       },
       { href: "/employees", label: "Team", show: true, Icon: IconUsers },
@@ -226,13 +241,21 @@ export function AppShell({
         { href: "/home", label: "Home", Icon: IconHome },
         { href: "/attendance/review", label: "Inbox", Icon: IconInbox },
         { href: "/leave", label: "Leave", Icon: IconSun },
-        { href: "/rosters", label: "Rosters", Icon: IconCalendar },
+        {
+          href: canAccessPayroll ? "/payroll" : canViewPersonalPay ? "/my-pay" : "/rosters",
+          label: canAccessPayroll ? "Payroll" : canViewPersonalPay ? "My Pay" : "Rosters",
+          Icon: canAccessPayroll || canViewPersonalPay ? IconWallet : IconCalendar,
+        },
       ]
     : [
         { href: "/home", label: "Home", Icon: IconHome },
         { href: "/attendance", label: "Today", Icon: IconClock },
         { href: "/leave", label: "Leave", Icon: IconSun },
-        { href: "/portal", label: "Me", Icon: IconPortal },
+        {
+          href: canViewPersonalPay ? "/my-pay" : "/portal",
+          label: canViewPersonalPay ? "My Pay" : "Me",
+          Icon: canViewPersonalPay ? IconWallet : IconPortal,
+        },
       ];
 
   return (
