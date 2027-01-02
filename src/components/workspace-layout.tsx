@@ -1,14 +1,16 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { IconHelp } from "@/components/icons";
 
 /**
- * Shared responsive workspace layout primitives so desktop (1440–1920 px),
- * tablet (768–1024 px), and phone (390 px) screens use available space cleanly
- * according to the task instead of centering a narrow phone column everywhere.
+ * Shared warm-editorial responsive workspace primitives.
+ * Uses fine hairlines, contrasting stone/white surfaces, and crisp hierarchy
+ * across 390 px, 768 px, 1024 px, 1440 px, and 1920 px viewports.
  */
 
 export function WorkspaceHeader(props: {
+  eyebrow?: string;
   title: string;
   subtitle?: string;
   helpHref?: string;
@@ -16,13 +18,18 @@ export function WorkspaceHeader(props: {
   actions?: ReactNode;
 }) {
   return (
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <header className="flex flex-col gap-3 border-b border-[var(--border)] pb-5 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0 max-w-3xl">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 lg:text-[26px]">
+        {props.eyebrow && (
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.07em] text-[var(--text-muted)] tnum">
+            {props.eyebrow}
+          </p>
+        )}
+        <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.025em] text-[var(--text-primary)] lg:text-[28px]">
           {props.title}
         </h1>
         {props.subtitle && (
-          <p className="mt-1 text-sm leading-relaxed text-slate-600">
+          <p className="mt-1.5 text-[14px] leading-relaxed text-[var(--text-secondary)]">
             {props.subtitle}
           </p>
         )}
@@ -32,15 +39,10 @@ export function WorkspaceHeader(props: {
         {props.helpHref && (
           <Link
             href={props.helpHref}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-outline-soft bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-surface-container"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)] whitespace-nowrap transition-colors sm:hidden"
           >
-            <span
-              aria-hidden="true"
-              className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-400 text-[10px] font-bold"
-            >
-              ?
-            </span>
-            {props.helpLabel ?? "How to use"}
+            <IconHelp size={14} />
+            {props.helpLabel ?? "Guide"}
           </Link>
         )}
         {props.actions}
@@ -90,14 +92,14 @@ export function HelpTipBanner(props: {
   linkText: string;
 }) {
   return (
-    <aside className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-info-dot/25 bg-info-bg px-4 py-3 text-xs text-info-text">
+    <aside className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-panel)] border border-[var(--color-info-border)] bg-[var(--info-bg)] px-4 py-3 text-xs text-[var(--info-text)]">
       <div className="min-w-0">
         <p className="font-semibold">{props.title}</p>
         <p className="mt-0.5 opacity-90">{props.description}</p>
       </div>
       <Link
         href={props.href}
-        className="shrink-0 rounded-lg border border-info-dot/30 bg-white px-3 py-1.5 text-xs font-semibold text-info-text hover:bg-surface-low"
+        className="shrink-0 rounded-[var(--radius-control)] border border-[var(--color-info-border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--info-text)] hover:bg-[var(--surface-low)]"
       >
         {props.linkText}
       </Link>
