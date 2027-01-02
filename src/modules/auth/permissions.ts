@@ -49,7 +49,13 @@ export type Permission =
   | "leave:read:branch"
   | "leave:read:self"
   | "leave:review"
-  | "kiosk:manage";
+  | "kiosk:manage"
+  | "payroll:rates:read"
+  | "payroll:rates:write"
+  | "payroll:preview"
+  | "payroll:ledger:read:all"
+  | "payroll:ledger:read:self"
+  | "payroll:ledger:write";
 
 const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
   OWNER: [
@@ -90,6 +96,12 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "leave:read:self",
     "leave:review",
     "kiosk:manage",
+    "payroll:rates:read",
+    "payroll:rates:write",
+    "payroll:preview",
+    "payroll:ledger:read:all",
+    "payroll:ledger:read:self",
+    "payroll:ledger:write",
   ],
   ADMIN: [
     "org:settings:read",
@@ -128,6 +140,12 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "leave:read:self",
     "leave:review",
     "kiosk:manage",
+    "payroll:rates:read",
+    "payroll:rates:write",
+    "payroll:preview",
+    "payroll:ledger:read:all",
+    "payroll:ledger:read:self",
+    "payroll:ledger:write",
   ],
   HR_PAYROLL: [
     "branch:read",
@@ -155,6 +173,12 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "leave:read:all",
     "leave:read:self",
     "leave:review",
+    "payroll:rates:read",
+    "payroll:rates:write",
+    "payroll:preview",
+    "payroll:ledger:read:all",
+    "payroll:ledger:read:self",
+    "payroll:ledger:write",
   ],
   FINANCE: [
     "branch:read",
@@ -169,6 +193,11 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "leave:request:self",
     "leave:read:all",
     "leave:read:self",
+    "payroll:rates:read",
+    "payroll:preview",
+    "payroll:ledger:read:all",
+    "payroll:ledger:read:self",
+    "payroll:ledger:write",
   ],
   MANAGER: [
     "branch:read",
@@ -192,6 +221,7 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "leave:read:self",
     "leave:review",
     "kiosk:manage",
+    "payroll:ledger:read:self",
   ],
   EMPLOYEE: [
     "branch:read",
@@ -204,6 +234,7 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "attendance:read:self",
     "leave:request:self",
     "leave:read:self",
+    "payroll:ledger:read:self",
   ],
   FIELD_REP: [
     "branch:read",
@@ -216,6 +247,7 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "attendance:read:self",
     "leave:request:self",
     "leave:read:self",
+    "payroll:ledger:read:self",
   ],
 };
 

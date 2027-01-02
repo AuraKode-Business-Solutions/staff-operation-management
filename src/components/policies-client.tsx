@@ -389,7 +389,7 @@ export function PoliciesClient({
         <div className="flex flex-wrap items-center gap-2">
           <a
             href="/help#getting-started"
-            className="inline-flex min-h-[38px] items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-[38px] items-center rounded-[8px] border border-[var(--border-strong)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] sm:hidden"
           >
             How to use
           </a>
@@ -401,7 +401,7 @@ export function PoliciesClient({
                   ? loadPolicyIntoEditor(activeOrgDefault)
                   : startNewRule()
               }
-              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
+              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)]"
             >
               {activeOrgDefault ? "Edit rules" : "Create rule"}
             </button>
@@ -425,7 +425,7 @@ export function PoliciesClient({
 
       {/* Plain-language summary of active business rules */}
       {activeOrgDefault && (
-        <section className="rounded-xl border border-[var(--border)] bg-white p-5">
+        <section className="keka-card p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-slate-900">
               Current business default ({activeOrgDefault.name}, v
@@ -484,7 +484,7 @@ export function PoliciesClient({
       {canWrite && showEditor && (
         <form
           onSubmit={(e) => void handleSaveDraft(e)}
-          className="space-y-4 rounded-xl border border-teal-200 bg-white p-5 shadow-sm"
+          className="space-y-4 rounded-xl border border-[#C7D2FE] bg-white p-5 shadow-sm"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -874,7 +874,7 @@ export function PoliciesClient({
             <button
               type="submit"
               disabled={busy}
-              className="rounded-lg bg-[var(--accent)] px-5 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60"
+              className="rounded-lg bg-[var(--accent)] px-5 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] disabled:opacity-60"
             >
               Save draft
             </button>
@@ -883,7 +883,7 @@ export function PoliciesClient({
       )}
 
       {/* Live rule check */}
-      <section className="space-y-4 rounded-xl border border-[var(--border)] bg-white p-5">
+      <section className="keka-card space-y-4 p-5">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">
             Check which rules apply
@@ -949,7 +949,7 @@ export function PoliciesClient({
           <button
             type="submit"
             disabled={busy}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50"
+            className="rounded-[8px] bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--accent-hover)]"
           >
             Check rules
           </button>

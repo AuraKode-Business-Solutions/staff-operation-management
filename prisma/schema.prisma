@@ -288,6 +288,8 @@ model Organization {
   leaveRequests       LeaveRequest[]
   employeeCredentials EmployeeCredential[]
   posDeviceMappings   PosIntegrationMapping[]
+  payRates            EmployeePayRate[]
+  financialLedger     EmployeeFinancialLedgerEntry[]
   posEmployeeMappings PosEmployeeMapping[]
   posSyncEvents       PosSyncEvent[]
   auditEvents         SystemAuditEvent[]
@@ -400,6 +402,8 @@ model UserAccount {
   leaveLedgerEntries      LeaveLedgerEntry[]           @relation("LeaveLedgerActor")
   reviewedLeaveRequests   LeaveRequest[]               @relation("LeaveReviewer")
   revokedDevices          DeviceRegistration[]         @relation("DeviceRevoker")
+  createdPayRates         EmployeePayRate[]            @relation("PayRateCreator")
+  financialLedgerEntries  EmployeeFinancialLedgerEntry[] @relation("FinancialLedgerActor")
 
   @@map("user_accounts")
 }
@@ -523,6 +527,8 @@ model Employee {
   leaveRequests       LeaveRequest[]
   kioskCredential     EmployeeCredential?
   posMappings         PosEmployeeMapping[]
+  payRates            EmployeePayRate[]
+  financialLedger     EmployeeFinancialLedgerEntry[]
 
   @@unique([organizationId, id], map: "employees_org_id_id_key")
   @@unique([organizationId, employeeCode], map: "employees_org_id_code_key")
@@ -1338,4 +1344,98 @@ model LeaveLedgerEntry {
   @@unique([organizationId, employeeId, leaveTypeId, idempotencyKey], map: "leave_ledger_org_emp_type_idem_key")
   @@index([organizationId, employeeId, leaveTypeId, effectiveDate(sort: Desc)], map: "leave_ledger_org_emp_type_date_idx")
   @@map("leave_ledger_entries")
+}
+
+// --- Phase 9: Pay Rates, Salary Calculations & Employee Dues ---
+
+enum PayRateType {
+  MONTHLY
+  HOURLY
+}
+
+enum ProrationMethod {
+  CALENDAR_DAYS
+  WORKING_DAYS
+  FIXED_30_DAYS
+}
+
+enum FinancialEntryClass {
+  WAGE
+  ADJUSTMENT
+  PAYMENT
+}
+
+enum FinancialEntryType {
+  REGULAR_EARNINGS
+  OVERTIME_EARNINGS
+  UNPAID_LEAVE_DEDUCTION
+  ALLOWANCE
+  INCENTIVE
+  DEDUCTION
+  ADVANCE_DISBURSED
+  ADVANCE_REPAYMENT
+  REIMBURSEMENT
+  PARTIAL_PAYMENT
+  SALARY_SETTLEMENT
+}
+
+/// Effective-dated employee compensation rate in integer minor units (Phase 9).
+model EmployeePayRate {
+  id                    String          @id @default(uuid()) @db.Uuid
+  organizationId        String          @map("organization_id") @db.Uuid
+  employeeId            String          @map("employee_id") @db.Uuid
+  rateType              PayRateType     @map("rate_type")
+  /// Integer minor units (e.g. paise for INR, cents for USD).
+  amountMinor           BigInt          @map("amount_minor")
+  currency              String          @db.Char(3)
+  /// Overtime multiplier in basis points (15000 = 1.50x, 20000 = 2.00x).
+  overtimeMultiplierBps Int             @default(15000) @map("overtime_multiplier_bps")
+  standardDailyMinutes  Int             @default(480) @map("standard_daily_minutes")
+  prorationMethod       ProrationMethod @default(CALENDAR_DAYS) @map("proration_method")
+  roundingRule          String          @default("HALF_UP") @map("rounding_rule")
+  effectiveFrom         DateTime        @map("effective_from") @db.Date
+  effectiveTo           DateTime?       @map("effective_to") @db.Date
+  reason                String          @default("Initial rate")
+  createdByUserId       String?         @map("created_by_user_id") @db.Uuid
+  createdAt             DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+  createdBy    UserAccount? @relation("PayRateCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, id], map: "employee_pay_rates_org_id_id_key")
+  @@index([organizationId, employeeId, effectiveFrom(sort: Desc)], map: "employee_pay_rates_org_emp_eff_idx")
+  @@map("employee_pay_rates")
+}
+
+/// Append-only employee financial ledger distinguishing earned wages, adjustments, and payments (Phase 9).
+model EmployeeFinancialLedgerEntry {
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @map("organization_id") @db.Uuid
+  employeeId     String              @map("employee_id") @db.Uuid
+  entryClass     FinancialEntryClass @map("entry_class")
+  entryType      FinancialEntryType  @map("entry_type")
+  /// Signed integer minor units: positive increases amount owed to employee, negative reduces dues (except ADVANCE_DISBURSED tracked in advance balance).
+  amountMinor    BigInt              @map("amount_minor")
+  currency       String              @db.Char(3)
+  effectiveDate  DateTime            @map("effective_date") @db.Date
+  periodStart    DateTime?           @map("period_start") @db.Date
+  periodEnd      DateTime?           @map("period_end") @db.Date
+  description    String
+  reference      String?
+  sourceType     String?             @map("source_type")
+  sourceId       String?             @map("source_id")
+  idempotencyKey String              @map("idempotency_key")
+  metadata       Json                @default("{}")
+  actorUserId    String?             @map("actor_user_id") @db.Uuid
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+  actor        UserAccount? @relation("FinancialLedgerActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, idempotencyKey], map: "emp_fin_ledger_org_idem_key")
+  @@index([organizationId, employeeId, effectiveDate(sort: Desc)], map: "emp_fin_ledger_org_emp_date_idx")
+  @@index([organizationId, employeeId, periodStart, periodEnd], map: "emp_fin_ledger_org_emp_period_idx")
+  @@map("employee_financial_ledger_entries")
 }

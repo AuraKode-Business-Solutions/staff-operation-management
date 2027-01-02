@@ -60,7 +60,7 @@ export default function GlobalError({
               <button
                 type="button"
                 onClick={() => reset()}
-                className="rounded-md bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
+                className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)]"
                 style={{
                   backgroundColor: "#0f766e",
                   color: "#ffffff",

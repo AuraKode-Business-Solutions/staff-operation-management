@@ -28,6 +28,10 @@ const serverEnvSchema = z.object({
   ALLOW_SYNTHETIC_FIXTURES: z.enum(["true", "false"]).optional(),
   BETTER_AUTH_SECRET: z.string().min(16).optional(),
   BETTER_AUTH_URL: z.string().url().optional(),
+  // Optional approved remote-access origins/hosts (all default to empty; localhost stays enabled).
+  ALLOWED_DEV_ORIGINS: z.string().optional(),
+  ALLOWED_TRUSTED_ORIGINS: z.string().optional(),
+  ALLOWED_CORS_ORIGINS: z.string().optional(),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

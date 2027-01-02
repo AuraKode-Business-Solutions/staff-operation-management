@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { AuthShell } from "@/components/auth-shell";
 
 function slugify(value: string): string {
   return value
@@ -101,157 +102,149 @@ export default function OnboardingPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center px-4 py-10">
-      <div className="rounded-xl border border-[var(--border)] bg-white p-6 shadow-sm sm:p-8">
-        <p className="text-xs font-medium uppercase tracking-wide text-[var(--accent)]">
-          Step 1 of 2
-        </p>
-        <h1 className="mt-1 text-2xl font-semibold text-slate-900">
-          Set up your business
-        </h1>
-        <p className="mt-1.5 text-sm text-slate-600">
-          We&apos;ll start you with sensible attendance rules for your business
-          type. You can change any rule later.
-        </p>
+    <AuthShell
+      eyebrow="Step 1 of 2"
+      title="Set up your business"
+      subtitle="We'll start you with sensible attendance rules for your business type. You can change any rule later."
+      maxWidth="lg"
+    >
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
+        <div>
+          <label
+            htmlFor="org-name"
+            className="block text-xs font-semibold text-[var(--text-secondary)]"
+          >
+            Business name
+          </label>
+          <input
+            id="org-name"
+            type="text"
+            required
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (!slugEdited) setSlug(slugify(e.target.value));
+            }}
+            placeholder="e.g. Sunrise Corner Store"
+            className="mt-1.5 w-full rounded-[8px] border border-[var(--border-strong)] px-3.5 py-2.5 text-sm focus:border-[var(--accent)] focus:outline-none"
+          />
+        </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-6 space-y-5">
-          <div>
-            <label
-              htmlFor="org-name"
-              className="block text-sm font-medium text-slate-800"
-            >
-              Business name
-            </label>
-            <input
-              id="org-name"
-              type="text"
-              required
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                if (!slugEdited) setSlug(slugify(e.target.value));
-              }}
-              placeholder="e.g. Sunrise Corner Store"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[var(--accent)] focus:outline-none"
-            />
-          </div>
+        <div>
+          <label
+            htmlFor="org-template"
+            className="block text-xs font-semibold text-[var(--text-secondary)]"
+          >
+            What kind of business is this?
+          </label>
+          <select
+            id="org-template"
+            value={industryTemplate}
+            onChange={(e) => setIndustryTemplate(e.target.value)}
+            className="mt-1.5 w-full rounded-[8px] border border-[var(--border-strong)] bg-white px-3.5 py-2.5 text-sm focus:border-[var(--accent)] focus:outline-none"
+          >
+            {BUSINESS_TYPES.map((t) => (
+              <option key={t.key} value={t.key}>
+                {t.title} — {t.hint}
+              </option>
+            ))}
+          </select>
+        </div>
 
-          <div>
-            <label
-              htmlFor="org-template"
-              className="block text-sm font-medium text-slate-800"
-            >
-              What kind of business is this?
-            </label>
-            <select
-              id="org-template"
-              value={industryTemplate}
-              onChange={(e) => setIndustryTemplate(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[var(--accent)] focus:outline-none"
-            >
-              {BUSINESS_TYPES.map((t) => (
-                <option key={t.key} value={t.key}>
-                  {t.title} — {t.hint}
-                </option>
-              ))}
-            </select>
-          </div>
+        <details className="rounded-[9px] border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3">
+          <summary className="cursor-pointer text-xs font-semibold text-[var(--text-secondary)]">
+            Advanced settings (web address, time zone, currency)
+          </summary>
+          <div className="mt-4 space-y-3">
+            <div>
+              <label
+                htmlFor="org-slug"
+                className="block text-xs font-medium text-[var(--text-secondary)]"
+              >
+                Short web address (slug)
+              </label>
+              <input
+                id="org-slug"
+                type="text"
+                required
+                value={slug}
+                onChange={(e) => {
+                  setSlugEdited(true);
+                  setSlug(e.target.value);
+                }}
+                placeholder="sunrise-corner-store"
+                className="mt-1 w-full rounded-[8px] border border-[var(--border-strong)] bg-white px-3 py-2 font-mono text-xs focus:border-[var(--accent)] focus:outline-none"
+              />
+              <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                Lowercase letters, numbers, and hyphens only.
+              </p>
+            </div>
 
-          <details className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
-            <summary className="cursor-pointer text-xs font-semibold text-slate-700">
-              Advanced settings (web address, time zone, currency)
-            </summary>
-            <div className="mt-4 space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label
-                  htmlFor="org-slug"
-                  className="block text-xs font-medium text-slate-700"
+                  htmlFor="org-timezone"
+                  className="block text-xs font-medium text-[var(--text-secondary)]"
                 >
-                  Short web address (slug)
+                  Time zone
                 </label>
                 <input
-                  id="org-slug"
+                  id="org-timezone"
                   type="text"
                   required
-                  value={slug}
-                  onChange={(e) => {
-                    setSlugEdited(true);
-                    setSlug(e.target.value);
-                  }}
-                  placeholder="sunrise-corner-store"
-                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-xs focus:border-[var(--accent)] focus:outline-none"
+                  value={timezone}
+                  onChange={(e) => setTimezone(e.target.value)}
+                  className="mt-1 w-full rounded-[8px] border border-[var(--border-strong)] bg-white px-3 py-2 text-xs focus:border-[var(--accent)] focus:outline-none"
                 />
-                <p className="mt-1 text-[11px] text-slate-500">
-                  Lowercase letters, numbers, and hyphens only.
-                </p>
               </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="org-timezone"
-                    className="block text-xs font-medium text-slate-700"
-                  >
-                    Time zone
-                  </label>
-                  <input
-                    id="org-timezone"
-                    type="text"
-                    required
-                    value={timezone}
-                    onChange={(e) => setTimezone(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs focus:border-[var(--accent)] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="org-currency"
-                    className="block text-xs font-medium text-slate-700"
-                  >
-                    Currency
-                  </label>
-                  <input
-                    id="org-currency"
-                    type="text"
-                    required
-                    maxLength={3}
-                    value={currency}
-                    onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-                    className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-xs focus:border-[var(--accent)] focus:outline-none"
-                  />
-                </div>
+              <div>
+                <label
+                  htmlFor="org-currency"
+                  className="block text-xs font-medium text-[var(--text-secondary)]"
+                >
+                  Currency
+                </label>
+                <input
+                  id="org-currency"
+                  type="text"
+                  required
+                  maxLength={3}
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value.toUpperCase())}
+                  className="mt-1 w-full rounded-[8px] border border-[var(--border-strong)] bg-white px-3 py-2 font-mono text-xs focus:border-[var(--accent)] focus:outline-none"
+                />
               </div>
             </div>
-          </details>
+          </div>
+        </details>
 
-          {error && (
-            <div
-              role="alert"
-              className="rounded-lg border border-red-200 bg-[var(--err-bg)] px-3.5 py-2.5 text-sm text-[var(--err-text)]"
-            >
-              {error}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60"
+        {error && (
+          <div
+            role="alert"
+            className="rounded-[8px] border border-[var(--err-border)] bg-[var(--err-bg)] px-3.5 py-2.5 text-sm text-[var(--err-text)]"
           >
-            {submitting ? "Setting up..." : "Create business"}
-          </button>
+            {error}
+          </div>
+        )}
 
-          <p className="text-center text-xs text-slate-500">
-            Already belong to a business?{" "}
-            <Link
-              href="/employees"
-              className="font-medium text-slate-700 underline underline-offset-2"
-            >
-              Back to dashboard
-            </Link>
-          </p>
-        </form>
-      </div>
-    </main>
+        <button
+          type="submit"
+          disabled={submitting}
+          className="h-[42px] w-full rounded-[8px] bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--accent-hover)] shadow-[0_4px_12px_-4px_rgba(79,70,229,0.5)] disabled:opacity-60 transition-colors"
+        >
+          {submitting ? "Setting up..." : "Create business"}
+        </button>
+
+        <p className="text-center text-xs text-[var(--text-muted)]">
+          Already belong to a business?{" "}
+          <Link
+            href="/home"
+            className="font-semibold text-[var(--accent)] hover:underline"
+          >
+            Back to dashboard
+          </Link>
+        </p>
+      </form>
+    </AuthShell>
   );
 }

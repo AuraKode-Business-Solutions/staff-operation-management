@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { AuthShell } from "@/components/auth-shell";
 
 function AcceptInviteClient() {
   const router = useRouter();
@@ -55,53 +56,52 @@ function AcceptInviteClient() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-12">
-      <div className="rounded-lg border border-[var(--border)] bg-white p-6 shadow-sm">
-        <h1 className="text-xl font-semibold text-slate-900">
-          Accept invitation
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Confirm to join the organization using your authenticated email address.
-        </p>
+    <AuthShell
+      eyebrow="Team invitation"
+      title="Accept invitation"
+      subtitle="Confirm to join the organization using your authenticated email address."
+    >
+      {message && (
+        <div
+          role="alert"
+          className={`mb-4 rounded-[8px] border px-3.5 py-2.5 text-sm ${
+            status === "done"
+              ? "border-[var(--ok-border)] bg-[var(--ok-bg)] text-[var(--ok-text)]"
+              : "border-[var(--err-border)] bg-[var(--err-bg)] text-[var(--err-text)]"
+          }`}
+        >
+          {message}
+        </div>
+      )}
 
-        {message && (
-          <div
-            role="alert"
-            className="mt-4 rounded-md bg-[var(--err-bg)] px-3 py-2 text-sm text-[var(--err-text)]"
-          >
-            {message}
+      <div className="space-y-3">
+        <button
+          type="button"
+          disabled={status === "loading" || !token}
+          onClick={() => void handleAccept()}
+          className="h-[42px] w-full rounded-[8px] bg-[var(--accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--accent-hover)] shadow-[0_4px_12px_-4px_rgba(79,70,229,0.5)] disabled:opacity-60 transition-colors"
+        >
+          {status === "loading" ? "Accepting..." : "Accept invitation"}
+        </button>
+
+        {needsAuth && (
+          <div className="flex gap-3 pt-1">
+            <Link
+              href={`/sign-in?next=${encodeURIComponent(returnPath)}`}
+              className="flex h-[40px] flex-1 items-center justify-center rounded-[8px] border border-[var(--border-strong)] bg-white px-3 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]"
+            >
+              Sign in
+            </Link>
+            <Link
+              href={`/sign-up?next=${encodeURIComponent(returnPath)}`}
+              className="flex h-[40px] flex-1 items-center justify-center rounded-[8px] border border-[var(--border-strong)] bg-white px-3 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]"
+            >
+              Create account
+            </Link>
           </div>
         )}
-
-        <div className="mt-6 space-y-3">
-          <button
-            type="button"
-            disabled={status === "loading" || !token}
-            onClick={() => void handleAccept()}
-            className="w-full rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60"
-          >
-            {status === "loading" ? "Accepting..." : "Accept invitation"}
-          </button>
-
-          {needsAuth && (
-            <div className="flex gap-3">
-              <Link
-                href={`/sign-in?next=${encodeURIComponent(returnPath)}`}
-                className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-center text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Sign in
-              </Link>
-              <Link
-                href={`/sign-up?next=${encodeURIComponent(returnPath)}`}
-                className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-center text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Create account
-              </Link>
-            </div>
-          )}
-        </div>
       </div>
-    </main>
+    </AuthShell>
   );
 }
 

@@ -22,6 +22,8 @@ import {
   hasPermission,
   type ActorScope,
 } from "../auth/permissions";
+import { notifyBranchReviewersTx } from "../inbox/service";
+import { publishInboxChangeDeferred as publishInboxChange } from "../../server/realtime";
 import { recalculateDailyRecordTx } from "../attendance/hours-service";
 import { requireCapability } from "../organizations/capabilities";
 import {
@@ -969,36 +971,26 @@ export async function createLeaveRequest(
       },
     });
 
-    // Notify managers of that branch + org owners/admins
-    const reviewers = await tx.organizationMembership.findMany({
-      where: {
-        organizationId: actor.organizationId,
-        status: "ACTIVE",
-        OR: [
-          { role: { in: ["OWNER", "ADMIN", "HR_PAYROLL"] } },
-          { role: "MANAGER", workplaceId: employee.primaryWorkplaceId },
-        ],
-      },
-      select: { userId: true },
+    // Notify managers of that branch + org owners/admins (deduplicated per user)
+    await notifyBranchReviewersTx(tx, {
+      organizationId: actor.organizationId,
+      workplaceId: employee.primaryWorkplaceId,
+      employeeId: employee.id,
+      excludeUserId: actor.userId,
+      type: "LEAVE_REQUESTED",
+      title: `Leave request from ${employee.fullName}`,
+      body: `${leaveType.name} (${formatLeaveDays(preview.totalHundredths)}, ${formatHalfDayLabel(data.halfDaySession)}) starting ${data.startDate}.`,
+      entityType: "leave_request",
+      entityId: request.id,
     });
-    const notified = new Set<string>();
-    for (const r of reviewers) {
-      if (r.userId === actor.userId || notified.has(r.userId)) continue;
-      notified.add(r.userId);
-      await tx.notification.create({
-        data: {
-          id: randomUUID(),
-          organizationId: actor.organizationId,
-          recipientUserId: r.userId,
-          employeeId: employee.id,
-          type: "LEAVE_REQUESTED",
-          title: `Leave request from ${employee.fullName}`,
-          body: `${leaveType.name} (${formatLeaveDays(preview.totalHundredths)}, ${formatHalfDayLabel(data.halfDaySession)}) starting ${data.startDate}.`,
-          entityType: "leave_request",
-          entityId: request.id,
-        },
-      });
-    }
+
+    publishInboxChange({
+      organizationId: actor.organizationId,
+      workplaceId: employee.primaryWorkplaceId,
+      entityType: "leave_request",
+      entityId: request.id,
+      action: "created",
+    });
 
     await recordAuditEventTx(tx, {
       organizationId: actor.organizationId,
@@ -1071,6 +1063,14 @@ export async function withdrawLeaveRequest(
       entityId: req.id,
       metadata: { employeeId: req.employeeId },
       correlationId,
+    });
+
+    publishInboxChange({
+      organizationId: actor.organizationId,
+      workplaceId: req.workplaceId,
+      entityType: "leave_request",
+      entityId: req.id,
+      action: "withdrawn",
     });
 
     return updated;
@@ -1152,6 +1152,26 @@ export async function requestCancelLeave(
       entityId: req.id,
       metadata: { reason: parsed.reason },
       correlationId,
+    });
+
+    await notifyBranchReviewersTx(tx, {
+      organizationId: actor.organizationId,
+      workplaceId: req.workplaceId,
+      employeeId: req.employeeId,
+      excludeUserId: actor.userId,
+      type: "LEAVE_CANCEL_REQUESTED",
+      title: `Cancellation requested by ${req.employee.fullName}`,
+      body: `${req.leaveType.name} cancellation requested. Reason: ${parsed.reason}`,
+      entityType: "leave_request",
+      entityId: req.id,
+    });
+
+    publishInboxChange({
+      organizationId: actor.organizationId,
+      workplaceId: req.workplaceId,
+      entityType: "leave_request",
+      entityId: req.id,
+      action: "cancel_requested",
     });
 
     return updated;
@@ -1279,6 +1299,14 @@ async function performCancelReversalTx(
     correlationId,
   });
 
+  publishInboxChange({
+    organizationId: actor.organizationId,
+    workplaceId: req.workplaceId,
+    entityType: "leave_request",
+    entityId: req.id,
+    action: "cancelled",
+  });
+
   return updated;
 }
 
@@ -1362,6 +1390,13 @@ export async function reviewLeaveRequest(
         metadata: { note },
         correlationId,
       });
+      publishInboxChange({
+        organizationId: actor.organizationId,
+        workplaceId: req.workplaceId,
+        entityType: "leave_request",
+        entityId: req.id,
+        action: "updated",
+      });
       return updated;
     }
 
@@ -1402,6 +1437,13 @@ export async function reviewLeaveRequest(
         entityId: req.id,
         metadata: { employeeId: req.employeeId, note },
         correlationId,
+      });
+      publishInboxChange({
+        organizationId: actor.organizationId,
+        workplaceId: req.workplaceId,
+        entityType: "leave_request",
+        entityId: req.id,
+        action: "rejected",
       });
       return updated;
     }
@@ -1536,6 +1578,14 @@ export async function reviewLeaveRequest(
         note,
       },
       correlationId,
+    });
+
+    publishInboxChange({
+      organizationId: actor.organizationId,
+      workplaceId: req.workplaceId,
+      entityType: "leave_request",
+      entityId: req.id,
+      action: "approved",
     });
 
     return updated;

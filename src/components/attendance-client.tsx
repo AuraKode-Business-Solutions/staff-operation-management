@@ -402,12 +402,12 @@ export function AttendanceClient(props: AttendanceClientProps) {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         <div className="lg:col-span-5 lg:sticky lg:top-20 space-y-4">
 
-      {/* Server-driven Receipt / Review / Rejected Confirmation */}
+      {/* Server-driven Thermal Receipt Confirmation */}
       {result && (
         <section
           role={result.punchStatus === "REJECTED" ? "alert" : "status"}
           data-testid={`punch-outcome-${result.punchStatus.toLowerCase()}`}
-          className={`rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] overflow-hidden border-l-[3px] ${
+          className={`animate-receipt bento-surface overflow-hidden border-l-[4px] ${
             result.punchStatus === "RECORDED"
               ? "border-l-[var(--color-ok-dot)]"
               : result.punchStatus === "NEEDS_REVIEW"
@@ -415,11 +415,11 @@ export function AttendanceClient(props: AttendanceClientProps) {
                 : "border-l-[var(--color-err-dot)]"
           }`}
         >
-          <div className="px-4 py-3.5">
+          <div className="px-5 py-4">
             <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <span
-                  className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white ${STATUS_DOT[result.punchStatus]}`}
+                  className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${STATUS_DOT[result.punchStatus]}`}
                   aria-hidden="true"
                 >
                   {result.punchStatus === "RECORDED"
@@ -428,51 +428,66 @@ export function AttendanceClient(props: AttendanceClientProps) {
                       ? "!"
                       : "✕"}
                 </span>
-                <p className="text-[15px] font-semibold text-[var(--text-primary)]">
-                  {result.punchStatus === "RECORDED"
-                    ? result.deduplicated
-                      ? "Already recorded"
-                      : "Punch recorded"
-                    : result.punchStatus === "NEEDS_REVIEW"
-                      ? "Sent for manager review"
-                      : "Punch rejected — outside work area"}
-                </p>
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                    {result.punchStatus === "RECORDED"
+                      ? "Punch receipt"
+                      : result.punchStatus === "NEEDS_REVIEW"
+                        ? "Saved for review"
+                        : "Action needed"}
+                  </p>
+                  <p className="text-[15px] font-semibold text-[var(--text-primary)] leading-tight">
+                    {result.punchStatus === "RECORDED"
+                      ? result.deduplicated
+                        ? "Already recorded"
+                        : "Punch recorded"
+                      : result.punchStatus === "NEEDS_REVIEW"
+                        ? "Sent for manager review"
+                        : "Punch rejected — outside work area"}
+                  </p>
+                </div>
               </div>
               <span
-                className={`rounded-[var(--radius-control)] border px-2 py-0.5 text-[10px] font-semibold ${STATUS_BADGE[result.punchStatus]}`}
+                className={`rounded-[6px] border px-2 py-0.5 text-[10px] font-semibold ${STATUS_BADGE[result.punchStatus]}`}
               >
                 {result.punchStatus === "RECORDED"
-                  ? "Recorded"
+                  ? "Confirmed"
                   : result.punchStatus === "NEEDS_REVIEW"
                     ? "Pending"
                     : "Rejected"}
               </span>
             </div>
-            <p className="mt-1.5 text-[13px] leading-snug text-[var(--text-secondary)]">
+            <p className="mt-2 text-[13px] leading-snug text-[var(--text-secondary)]">
               {result.reason}
             </p>
           </div>
 
-          {/* Receipt-like dashed confirmation strip */}
-          <div className="border-t border-dashed border-[var(--border-strong)] bg-[var(--surface-low)] px-4 py-2.5 text-[11px] text-[var(--text-secondary)] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 tnum">
-            <span>
-              <strong className="text-[var(--text-primary)]">Branch:</strong>{" "}
-              {props.openSession?.workplaceName ?? props.scheduledWorkplace.name}
-            </span>
-            <span>
-              <strong className="text-[var(--text-primary)]">Time:</strong>{" "}
-              {new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-            </span>
-            <span>
-              <strong className="text-[var(--text-primary)]">Status:</strong>{" "}
-              {badgeLabel}
-            </span>
-          </div>
+          {/* Perforated receipt metadata */}
+          <dl className="grid grid-cols-3 gap-2 border-t border-dashed border-[var(--border-strong)] bg-[var(--surface-low)] px-5 py-3 text-[11px] tnum">
+            <div>
+              <dt className="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">Time</dt>
+              <dd className="mt-0.5 font-semibold text-[var(--text-primary)]">
+                {new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">Workplace</dt>
+              <dd className="mt-0.5 font-semibold text-[var(--text-primary)] truncate">
+                {props.openSession?.workplaceName ?? props.scheduledWorkplace.name}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">Status</dt>
+              <dd className="mt-0.5 font-semibold text-[var(--text-primary)]">
+                {badgeLabel}
+              </dd>
+            </div>
+          </dl>
 
           {(result.nextAction ||
             result.punchStatus === "REJECTED" ||
             result.punchStatus === "NEEDS_REVIEW") && (
-            <div className="border-t border-[var(--border)] bg-[var(--surface)] px-4 py-3 space-y-2.5">
+            <div className="border-t border-[var(--border)] bg-[var(--surface)] px-5 py-3 space-y-2.5">
               {result.nextAction && (
                 <p className="text-xs text-[var(--text-secondary)]">
                   <strong className="text-[var(--text-primary)]">Next step:</strong>{" "}
@@ -488,7 +503,7 @@ export function AttendanceClient(props: AttendanceClientProps) {
                     setReqPunchId(result.eventId ?? null);
                     setShowReviewForm(true);
                   }}
-                  className={`min-h-[38px] rounded-[var(--radius-control)] px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`min-h-[42px] w-full sm:w-auto rounded-[var(--radius-control)] px-4 py-2 text-xs font-semibold transition-colors ${
                     result.punchStatus === "REJECTED"
                       ? "bg-[var(--color-err-dot)] text-white hover:opacity-95"
                       : "border border-[var(--color-warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)] hover:opacity-90"
@@ -504,27 +519,27 @@ export function AttendanceClient(props: AttendanceClientProps) {
         </section>
       )}
 
-      {/* Primary Action-First Shift Card */}
-      <div className="rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
-        <div className="p-5">
+      {/* Signature KK Executive Indigo Focal Shift & Punch Card */}
+      <div className="keka-focal rounded-[14px] overflow-hidden text-white">
+        <div className="p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[var(--text-muted)] tnum">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-indigo-200 tnum">
                 {props.openSession
                   ? `Active shift · ${props.openSession.workDate}`
                   : `Today · ${props.workDate}`}
               </p>
-              <p className="mt-1 text-[15px] font-semibold text-[var(--text-primary)]">
+              <p className="mt-1 text-[15px] font-medium text-indigo-100">
                 {props.openSession
                   ? props.openSession.shiftName ?? "Open shift"
                   : props.shift?.shiftName ??
                     (props.isUnscheduled ? "No shift published today" : "Scheduled shift")}
               </p>
               {props.shift?.startTimeLocal && props.shift?.endTimeLocal && (
-                <p className="mt-0.5 text-[28px] font-semibold leading-tight tracking-[-0.03em] text-[var(--text-primary)] tnum">
+                <p className="mt-1 text-[32px] font-semibold leading-none tracking-[-0.03em] text-white tnum">
                   {props.shift.startTimeLocal}–{props.shift.endTimeLocal}
                   {props.shift.crossesMidnight && (
-                    <span className="ml-2 align-middle text-xs font-semibold text-[var(--info-text)] bg-[var(--info-bg)] border border-[var(--color-info-border)] rounded-[var(--radius-control)] px-1.5 py-0.5">
+                    <span className="ml-2 align-middle text-[11px] font-semibold text-sky-200 bg-sky-400/15 border border-sky-300/30 rounded-[6px] px-1.5 py-0.5">
                       +1d
                     </span>
                   )}
@@ -532,27 +547,27 @@ export function AttendanceClient(props: AttendanceClientProps) {
               )}
             </div>
             <span
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border px-2.5 py-1 text-[11px] font-semibold ${
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-[6px] border px-2.5 py-1 text-[11px] font-semibold ${
                 props.openBreak
-                  ? "border-[var(--color-warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)]"
+                  ? "border-amber-300/30 bg-amber-400/15 text-amber-200"
                   : props.openSession
-                    ? "border-[var(--color-ok-border)] bg-[var(--ok-bg)] text-[var(--ok-text)]"
+                    ? "border-emerald-300/30 bg-emerald-400/15 text-emerald-200"
                     : props.todaySessionStatus === "CLOSED"
-                      ? "border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-secondary)]"
+                      ? "border-white/20 bg-white/10 text-[#d0dedc]"
                       : props.todaySessionStatus === "NEEDS_REVIEW"
-                        ? "border-[var(--color-warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)]"
-                        : "border-[var(--color-info-border)] bg-[var(--info-bg)] text-[var(--info-text)]"
+                        ? "border-amber-300/30 bg-amber-400/15 text-amber-200"
+                        : "border-indigo-300/35 bg-indigo-400/20 text-indigo-100"
               }`}
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
                   props.openBreak || props.todaySessionStatus === "NEEDS_REVIEW"
-                    ? "bg-[var(--color-warn-dot)]"
+                    ? "bg-[#fbbf24]"
                     : props.openSession
-                      ? "bg-[var(--color-ok-dot)]"
+                      ? "bg-[#34d399] shadow-[0_0_8px_rgba(52,211,153,0.7)]"
                       : props.todaySessionStatus === "CLOSED"
-                        ? "bg-[var(--text-muted)]"
-                        : "bg-[var(--color-info-dot)]"
+                        ? "bg-white/50"
+                        : "bg-indigo-200"
                 }`}
                 aria-hidden="true"
               />
@@ -561,19 +576,19 @@ export function AttendanceClient(props: AttendanceClientProps) {
           </div>
 
           {todayDaily?.employeeStatusMessage && (
-            <p className="mt-3 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-low)] px-3 py-2 text-xs font-medium text-[var(--text-primary)]">
+            <p className="mt-4 rounded-[var(--radius-control)] border border-white/[0.12] bg-white/[0.07] px-3.5 py-2.5 text-xs font-medium text-[#e6f1ef]">
               {todayDaily.employeeStatusMessage}
             </p>
           )}
 
           {props.shiftNote && !props.openSession && (
-            <p className="mt-3 rounded-[var(--radius-control)] border border-[var(--color-warn-border)] bg-[var(--warn-bg)] px-3 py-2 text-xs text-[var(--warn-text)]">
+            <p className="mt-3 rounded-[var(--radius-control)] border border-amber-300/30 bg-amber-400/15 px-3 py-2 text-xs text-amber-100">
               {props.shiftNote}
             </p>
           )}
 
           {!props.geofenceEnabled && (
-            <p className="mt-3 rounded-[var(--radius-control)] border border-[var(--color-warn-border)] bg-[var(--warn-bg)] px-3 py-2 text-xs text-[var(--warn-text)]">
+            <p className="mt-3 rounded-[var(--radius-control)] border border-amber-300/30 bg-amber-400/15 px-3 py-2 text-xs text-amber-100">
               Location check-in is currently turned off in Settings. You can still
               view your history or send a review request.
             </p>
@@ -584,10 +599,10 @@ export function AttendanceClient(props: AttendanceClientProps) {
               type="button"
               disabled={submitting || !props.geofenceEnabled}
               onClick={() => void handlePunch()}
-              className={`w-full min-h-[52px] rounded-[var(--radius-control)] px-4 py-3.5 text-[15px] font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${
+              className={`shell-focus w-full min-h-[56px] rounded-[var(--radius-control)] px-4 py-3.5 text-[16px] font-semibold transition-all active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-55 ${
                 nextDirection === "CLOCK_OUT"
-                  ? "bg-[var(--text-primary)] hover:opacity-90"
-                  : "bg-[var(--accent)] hover:bg-[var(--accent-hover)]"
+                  ? "bg-white text-[#1E1B4B] hover:bg-indigo-50 shadow-[0_6px_18px_-10px_rgba(0,0,0,0.45)]"
+                  : "bg-[#6366F1] text-white hover:bg-[#4F46E5] shadow-[0_6px_20px_-8px_rgba(99,102,241,0.65)]"
               }`}
             >
               {submitting
@@ -604,7 +619,7 @@ export function AttendanceClient(props: AttendanceClientProps) {
                 onClick={() =>
                   void handleBreak(props.openBreak ? "BREAK_END" : "BREAK_START")
                 }
-                className="w-full min-h-[44px] rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] disabled:opacity-55"
+                className="shell-focus w-full min-h-[46px] rounded-[var(--radius-control)] border border-white/[0.20] bg-white/[0.08] px-4 py-2.5 text-sm font-semibold text-white hover:bg-white/[0.14] disabled:opacity-55"
               >
                 {breakBusy
                   ? "Saving break..."
@@ -615,13 +630,13 @@ export function AttendanceClient(props: AttendanceClientProps) {
             )}
           </div>
 
-          <p className="mt-2.5 text-center text-[11px] text-[var(--text-muted)]">
-            Your browser will ask for your current location when you tap{" "}
+          <p className="mt-2.5 text-center text-[11px] text-indigo-200">
+            Location is checked only when you tap{" "}
             {nextDirection === "CLOCK_OUT" ? "Clock out" : "Clock in"}.
           </p>
 
           {breakNotice && (
-            <div className="mt-3 rounded-[var(--radius-control)] border border-[var(--color-ok-border)] bg-[var(--ok-bg)] px-3 py-2 text-xs text-[var(--ok-text)]">
+            <div className="mt-3 rounded-[var(--radius-control)] border border-emerald-300/30 bg-emerald-400/15 px-3 py-2 text-xs text-emerald-100">
               {breakNotice}
             </div>
           )}
@@ -629,42 +644,42 @@ export function AttendanceClient(props: AttendanceClientProps) {
           {error && (
             <div
               role="alert"
-              className="mt-3 rounded-[var(--radius-control)] border border-[var(--color-err-border)] bg-[var(--err-bg)] px-3 py-2 text-sm text-[var(--err-text)]"
+              className="mt-3 rounded-[var(--radius-control)] border border-red-300/35 bg-red-500/20 px-3 py-2 text-sm text-red-100"
             >
               {error}
             </div>
           )}
           {reqNotice && (
-            <div className="mt-3 rounded-[var(--radius-control)] border border-[var(--color-ok-border)] bg-[var(--ok-bg)] px-3 py-2 text-sm text-[var(--ok-text)]">
+            <div className="mt-3 rounded-[var(--radius-control)] border border-emerald-300/30 bg-emerald-400/15 px-3 py-2 text-sm text-emerald-100">
               {reqNotice}
             </div>
           )}
         </div>
 
-        {/* Hairline-divided shift metadata */}
-        <dl className="divide-y divide-[var(--border)] border-t border-[var(--border)] bg-[var(--surface-low)] text-xs">
+        {/* Hairline translucent metadata footer */}
+        <dl className="divide-y divide-white/[0.09] border-t border-white/[0.11] bg-black/15 text-xs">
           <div className="flex items-center justify-between gap-3 px-5 py-2.5">
-            <dt className="text-[var(--text-muted)] font-medium">Check-in area</dt>
-            <dd className="text-right font-semibold text-[var(--text-primary)] tnum">
+            <dt className="text-indigo-200 font-medium">Check-in area</dt>
+            <dd className="text-right font-semibold text-white tnum">
               {props.openSession
                 ? props.openSession.workplaceName
                 : props.scheduledWorkplace.name}{" "}
-              <span className="font-normal text-[var(--text-muted)]">
+              <span className="font-normal text-indigo-200">
                 ({props.scheduledWorkplace.geofenceRadiusMeters} m)
               </span>
             </dd>
           </div>
           <div className="flex items-center justify-between gap-3 px-5 py-2.5">
-            <dt className="text-[var(--text-muted)] font-medium">Break rule</dt>
-            <dd className="text-right font-medium text-[var(--text-primary)] tnum">
+            <dt className="text-indigo-200 font-medium">Break rule</dt>
+            <dd className="text-right font-medium text-indigo-50 tnum">
               {BREAK_MODE_LABELS[activeBreakMode] ?? activeBreakMode}
               {activeBreakMode === "FIXED_DEDUCTION" ? ` (${props.fixedBreakMinutes}m auto)` : ""}
             </dd>
           </div>
           {props.openBreak?.startedAt && (
-            <div className="flex items-center justify-between gap-3 px-5 py-2.5 bg-[var(--warn-bg)]">
-              <dt className="text-[var(--warn-text)] font-semibold">Break started</dt>
-              <dd className="font-semibold text-[var(--warn-text)] tnum">
+            <div className="flex items-center justify-between gap-3 px-5 py-2.5 bg-amber-400/15">
+              <dt className="text-amber-200 font-semibold">Break started</dt>
+              <dd className="font-semibold text-amber-100 tnum">
                 {new Date(props.openBreak.startedAt).toLocaleTimeString([], {
                   hour: "2-digit",
                   minute: "2-digit",
@@ -674,8 +689,8 @@ export function AttendanceClient(props: AttendanceClientProps) {
           )}
           {props.alternateWorkplaces.length > 0 && (
             <div className="flex items-center justify-between gap-3 px-5 py-2.5">
-              <dt className="text-[var(--text-muted)] font-medium">Also approved</dt>
-              <dd className="text-right text-[var(--text-secondary)] tnum">
+              <dt className="text-[#C7D2FE] font-medium">Also approved</dt>
+              <dd className="text-right text-[#d0dedc] tnum">
                 {props.alternateWorkplaces.map((a) => `${a.name} (${a.geofenceRadiusMeters} m)`).join(", ")}
               </dd>
             </div>

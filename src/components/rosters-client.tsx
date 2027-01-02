@@ -758,7 +758,7 @@ export function RostersClient(props: {
               type="button"
               disabled={busy || errorConflicts.length > 0 || !needsPublish}
               onClick={() => void handlePublishRoster()}
-              className="whitespace-nowrap rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
+              className="whitespace-nowrap rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {selectedRoster.status === "DRAFT"
                 ? "Publish roster"
@@ -787,7 +787,7 @@ export function RostersClient(props: {
         </div>
       )}
       {notice && (
-        <div className="rounded-md border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">
+        <div className="rounded-md border border-[#C7D2FE] bg-[var(--accent-soft)] px-4 py-3 text-sm text-[#1E1B4B]">
           {notice}
         </div>
       )}
@@ -904,7 +904,7 @@ export function RostersClient(props: {
             <button
               type="submit"
               disabled={busy || !selectedBranchId}
-              className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60"
+              className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] disabled:opacity-60"
             >
               Create schedule
             </button>
@@ -958,7 +958,7 @@ export function RostersClient(props: {
                           ? "bg-slate-100 text-slate-700"
                           : selectedRoster.hasUnpublishedChanges
                             ? "bg-amber-100 text-amber-900"
-                            : "bg-teal-100 text-teal-800"
+                            : "bg-[#E0E7FF] text-[#312E81]"
                       }`}
                     >
                       {selectedRoster.status === "DRAFT"
@@ -1507,7 +1507,7 @@ export function RostersClient(props: {
                                   {c.shortage} unfilled
                                 </span>
                               ) : (
-                                <span className="rounded-full bg-teal-50 px-2 py-0.5 text-teal-800">
+                                <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[#312E81]">
                                   Covered
                                 </span>
                               )}
@@ -1791,7 +1791,7 @@ export function RostersClient(props: {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60"
+                  className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] disabled:opacity-60"
                 >
                   Save shift type
                 </button>
@@ -1824,7 +1824,7 @@ export function RostersClient(props: {
                   {t.crossesMidnight ? " · Ends next day" : ""}
                 </p>
                 {t.policyVersion && (
-                  <p className="mt-1 text-xs text-teal-700">
+                  <p className="mt-1 text-xs text-[var(--accent)]">
                     Rule: {t.policyVersion.name} (v{t.policyVersion.version})
                   </p>
                 )}
@@ -1906,7 +1906,7 @@ export function RostersClient(props: {
                   <button
                     type="submit"
                     disabled={busy}
-                    className="w-full rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
+                    className="w-full rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)]"
                   >
                     Add holiday
                   </button>
@@ -1987,7 +1987,7 @@ export function RostersClient(props: {
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
                       s.status === "APPROVED"
-                        ? "bg-teal-100 text-teal-800"
+                        ? "bg-[#E0E7FF] text-[#312E81]"
                         : s.status === "REJECTED"
                           ? "bg-red-100 text-red-800"
                           : "bg-amber-100 text-amber-900"
@@ -2016,7 +2016,7 @@ export function RostersClient(props: {
                         type="button"
                         disabled={busy}
                         onClick={() => void handleReviewSwap(s.id, "APPROVE")}
-                        className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-800"
+                        className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--accent-hover)]"
                       >
                         Approve swap
                       </button>

@@ -9,12 +9,14 @@ import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
+import { parseAllowedOrigins } from "./cors";
 import { getPrisma } from "./db";
 import { getEnv } from "./env";
 
 function createAuthInstance() {
   const env = getEnv();
   const baseURL = env.BETTER_AUTH_URL ?? env.APP_BASE_URL;
+  const extraTrustedOrigins = parseAllowedOrigins(env.ALLOWED_TRUSTED_ORIGINS);
   const secret =
     env.BETTER_AUTH_SECRET ??
     (env.NODE_ENV === "production"
@@ -30,11 +32,15 @@ function createAuthInstance() {
     baseURL,
     secret,
     trustedOrigins: [
-      baseURL,
-      "http://localhost:3000",
-      "http://127.0.0.1:3000",
-      "http://localhost:3100",
-      "http://127.0.0.1:3100",
+      ...new Set([
+        baseURL,
+        "http://localhost:3000",
+        "http://192.168.0.35:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:3100",
+        "http://127.0.0.1:3100",
+        ...extraTrustedOrigins,
+      ]),
     ],
     database: prismaAdapter(getPrisma(), {
       provider: "postgresql",

@@ -38,6 +38,7 @@ import type { ActorScope } from "../src/modules/auth/permissions";
 import { seedPhase6DemoScenarios } from "./seed-demo-phase6";
 import { seedPhase7DemoScenarios } from "./seed-demo-phase7";
 import { seedPhase8DemoScenarios } from "./seed-demo-phase8";
+import { seedPhase9DemoScenarios } from "./seed-demo-phase9";
 
 if (process.env.NODE_ENV === "production") {
   throw new Error("Refusing to run demo seed when NODE_ENV=production.");
@@ -386,6 +387,8 @@ const REQUIRED_DEMO_TABLES = [
   "pos_integration_mappings",
   "pos_employee_mappings",
   "pos_sync_events",
+  "employee_pay_rates",
+  "employee_financial_ledger_entries",
 ] as const;
 
 async function assertDemoDatabaseAndMigrations(
@@ -945,6 +948,15 @@ async function main() {
       roasteryId: roastery.id,
       empAnanyaId: empAnanya.id,
       empVikramId: empVikram.id,
+      empKabirId: empKabir.id,
+    });
+
+    // Seed repeatable Phase 9 pay rates, mid-month change, OT, advance, reimbursement, and partial payment
+    await seedPhase9DemoScenarios(prisma, {
+      orgId: org1.id,
+      roasteryId: roastery.id,
+      ownerUserId: userIds.owner!,
+      empAnanyaId: empAnanya.id,
       empKabirId: empKabir.id,
     });
 

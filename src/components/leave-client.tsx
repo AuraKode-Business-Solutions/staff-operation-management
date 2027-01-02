@@ -11,6 +11,7 @@ import type {
   LeaveLedgerEntryType,
   LeaveRequestStatus,
 } from "@prisma/client";
+import { useInboxContext } from "@/components/use-live-inbox";
 
 export interface LeaveTypeItem {
   id: string;
@@ -189,6 +190,13 @@ export function LeaveClient(props: {
   employees: Array<{ id: string; fullName: string; employeeCode: string }>;
 }) {
   const router = useRouter();
+  const { version: inboxVersion, refreshSummary } = useInboxContext();
+
+  useEffect(() => {
+    if (inboxVersion === 0) return;
+    router.refresh();
+  }, [inboxVersion, router]);
+
   const initialTab =
     !props.employeeLinked && props.canReview
       ? "approvals"
@@ -316,6 +324,7 @@ export function LeaveClient(props: {
       }
       setNotice("Leave request submitted and sent to your manager.");
       setReason("");
+      void refreshSummary();
       router.refresh();
     } finally {
       setSubmitting(false);
@@ -527,7 +536,7 @@ export function LeaveClient(props: {
         <div className="flex flex-wrap items-center gap-2">
           <a
             href={tab === "approvals" ? "/help#managers" : "/help#employees"}
-            className="inline-flex min-h-[38px] items-center rounded-lg border border-outline-soft bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-surface-container"
+            className="inline-flex min-h-[38px] items-center rounded-[8px] border border-[var(--border-strong)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] sm:hidden"
           >
             How to use
           </a>
@@ -537,7 +546,7 @@ export function LeaveClient(props: {
             onClick={() => setTab("my")}
             className={`rounded-md px-3 py-1.5 text-sm font-medium ${
               tab === "my"
-                ? "bg-teal-50 text-[var(--accent)]"
+                ? "bg-[var(--accent-soft)] text-[var(--accent)]"
                 : "text-slate-600 hover:bg-slate-50"
             }`}
           >
@@ -549,7 +558,7 @@ export function LeaveClient(props: {
               onClick={() => setTab("approvals")}
               className={`rounded-md px-3 py-1.5 text-sm font-medium ${
                 tab === "approvals"
-                  ? "bg-teal-50 text-[var(--accent)]"
+                  ? "bg-[var(--accent-soft)] text-[var(--accent)]"
                   : "text-slate-600 hover:bg-slate-50"
               }`}
             >
@@ -563,7 +572,7 @@ export function LeaveClient(props: {
               onClick={() => setTab("admin")}
               className={`rounded-md px-3 py-1.5 text-sm font-medium ${
                 tab === "admin"
-                  ? "bg-teal-50 text-[var(--accent)]"
+                  ? "bg-[var(--accent-soft)] text-[var(--accent)]"
                   : "text-slate-600 hover:bg-slate-50"
               }`}
             >
@@ -624,7 +633,7 @@ export function LeaveClient(props: {
                       <span
                         className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
                           b.isPaid
-                            ? "border-teal-200 bg-teal-50 text-teal-800"
+                            ? "border-[#C7D2FE] bg-[var(--accent-soft)] text-[#312E81]"
                             : "border-slate-200 bg-slate-50 text-slate-600"
                         }`}
                       >
@@ -824,7 +833,7 @@ export function LeaveClient(props: {
                         )}
 
                         {preview.preview.skippedDates.length > 0 && (
-                          <p className="text-xs text-teal-800">
+                          <p className="text-xs text-[#312E81]">
                             Skipped automatically:{" "}
                             {preview.preview.skippedDates
                               .map((s) => `${s.date} — ${s.label}`)

@@ -307,7 +307,7 @@ export function KioskAdminClient(props: {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/help#kiosk"
-            className="inline-flex min-h-[38px] items-center rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)]"
+            className="inline-flex min-h-[38px] items-center rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] sm:hidden"
           >
             How to use
           </Link>
@@ -367,7 +367,7 @@ export function KioskAdminClient(props: {
             type="button"
             onClick={() => setTab(t.id)}
             className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-              tab === t.id ? "bg-teal-50 text-brand-primary" : "text-slate-600 hover:bg-slate-50"
+              tab === t.id ? "bg-[var(--accent-soft)] text-brand-primary" : "text-slate-600 hover:bg-slate-50"
             }`}
           >
             {t.label}

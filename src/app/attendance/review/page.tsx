@@ -7,6 +7,8 @@ import {
   listAttendanceReviewQueue,
 } from "@/modules/attendance/service";
 import { hasPermission } from "@/modules/auth/permissions";
+import { getInboxSummaryForActor } from "@/modules/inbox/service";
+import { listLeaveRequestsForActor } from "@/modules/leave/service";
 import { getCapabilityMap } from "@/modules/organizations/capabilities";
 import { getSessionContext } from "@/server/auth-context";
 import { getPrisma } from "@/server/db";
@@ -29,13 +31,19 @@ export default async function AttendanceReviewPage() {
     redirect("/attendance");
   }
 
+  const canReviewLeave = hasPermission(actor.role, "leave:review");
   const prisma = getPrisma();
-  const [requests, dailyRecords, history, capMap] = await Promise.all([
-    listAttendanceReviewQueue(prisma, actor),
-    listDailyRecordsForActor(prisma, actor, { scope: "team" }),
-    listAttendanceHistoryForActor(prisma, actor),
-    getCapabilityMap(prisma, actor.organizationId),
-  ]);
+  const [requests, dailyRecords, history, leaveRequests, inboxSummary, capMap] =
+    await Promise.all([
+      listAttendanceReviewQueue(prisma, actor),
+      listDailyRecordsForActor(prisma, actor, { scope: "team" }),
+      listAttendanceHistoryForActor(prisma, actor),
+      canReviewLeave
+        ? listLeaveRequestsForActor(prisma, actor, { scope: "team" })
+        : Promise.resolve([]),
+      getInboxSummaryForActor(prisma, actor),
+      getCapabilityMap(prisma, actor.organizationId),
+    ]);
 
   const enabledCapabilities = Object.entries(capMap)
     .filter(([, enabled]) => enabled)
@@ -58,6 +66,9 @@ export default async function AttendanceReviewPage() {
           employeeNote: r.employeeNote,
           decisionNote: r.decisionNote,
           reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : null,
+          isUnread: Boolean(
+            inboxSummary.unreadByEntityKey[`attendance_review_request:${r.id}`],
+          ),
           employee: r.employee,
           workplace: { name: r.workplace.name },
           punchEvent: r.punchEvent
@@ -76,6 +87,28 @@ export default async function AttendanceReviewPage() {
           reviewedBy: r.reviewedBy
             ? { displayName: r.reviewedBy.displayName }
             : null,
+        }))}
+        leaveRequests={leaveRequests.map((r) => ({
+          id: r.id,
+          startDate: r.startDate,
+          endDate: r.endDate,
+          halfDaySession: r.halfDaySession,
+          totalHundredths: r.totalHundredths,
+          reason: r.reason,
+          status: r.status,
+          decisionNote: r.decisionNote,
+          cancelReason: r.cancelReason,
+          reviewedAt: r.reviewedAt,
+          employeeName: r.employeeName,
+          employeeCode: r.employeeCode,
+          workplaceName: r.workplaceName,
+          leaveTypeName: r.leaveTypeName,
+          isPaid: r.isPaid,
+          reviewedByName: r.reviewedByName,
+          balanceAvailableHundredths: r.balanceAvailableHundredths,
+          isUnread: Boolean(
+            inboxSummary.unreadByEntityKey[`leave_request:${r.id}`],
+          ),
         }))}
         dailyRecords={dailyRecords.map((d) => ({
           id: d.id,
