@@ -55,7 +55,15 @@ export type Permission =
   | "payroll:preview"
   | "payroll:ledger:read:all"
   | "payroll:ledger:read:self"
-  | "payroll:ledger:write";
+  | "payroll:ledger:write"
+  | "payroll:run:read"
+  | "payroll:run:review"
+  | "payroll:run:approve"
+  | "payroll:run:close"
+  | "payroll:export"
+  | "payroll:payment:record"
+  | "payroll:statement:read:all"
+  | "payroll:statement:read:self";
 
 const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
   OWNER: [
@@ -102,6 +110,14 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "payroll:ledger:read:all",
     "payroll:ledger:read:self",
     "payroll:ledger:write",
+    "payroll:run:read",
+    "payroll:run:review",
+    "payroll:run:approve",
+    "payroll:run:close",
+    "payroll:export",
+    "payroll:payment:record",
+    "payroll:statement:read:all",
+    "payroll:statement:read:self",
   ],
   ADMIN: [
     "org:settings:read",
@@ -146,6 +162,14 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "payroll:ledger:read:all",
     "payroll:ledger:read:self",
     "payroll:ledger:write",
+    "payroll:run:read",
+    "payroll:run:review",
+    "payroll:run:approve",
+    "payroll:run:close",
+    "payroll:export",
+    "payroll:payment:record",
+    "payroll:statement:read:all",
+    "payroll:statement:read:self",
   ],
   HR_PAYROLL: [
     "branch:read",
@@ -179,6 +203,12 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "payroll:ledger:read:all",
     "payroll:ledger:read:self",
     "payroll:ledger:write",
+    "payroll:run:read",
+    "payroll:run:review",
+    "payroll:run:approve",
+    "payroll:export",
+    "payroll:statement:read:all",
+    "payroll:statement:read:self",
   ],
   FINANCE: [
     "branch:read",
@@ -198,6 +228,13 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "payroll:ledger:read:all",
     "payroll:ledger:read:self",
     "payroll:ledger:write",
+    "payroll:run:read",
+    "payroll:run:review",
+    "payroll:run:close",
+    "payroll:export",
+    "payroll:payment:record",
+    "payroll:statement:read:all",
+    "payroll:statement:read:self",
   ],
   MANAGER: [
     "branch:read",
@@ -222,6 +259,7 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "leave:review",
     "kiosk:manage",
     "payroll:ledger:read:self",
+    "payroll:statement:read:self",
   ],
   EMPLOYEE: [
     "branch:read",
@@ -235,6 +273,7 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "leave:request:self",
     "leave:read:self",
     "payroll:ledger:read:self",
+    "payroll:statement:read:self",
   ],
   FIELD_REP: [
     "branch:read",
@@ -248,6 +287,7 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "leave:request:self",
     "leave:read:self",
     "payroll:ledger:read:self",
+    "payroll:statement:read:self",
   ],
 };
 

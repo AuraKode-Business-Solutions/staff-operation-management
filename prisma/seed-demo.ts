@@ -39,6 +39,7 @@ import { seedPhase6DemoScenarios } from "./seed-demo-phase6";
 import { seedPhase7DemoScenarios } from "./seed-demo-phase7";
 import { seedPhase8DemoScenarios } from "./seed-demo-phase8";
 import { seedPhase9DemoScenarios } from "./seed-demo-phase9";
+import { seedPhase10DemoScenarios } from "./seed-demo-phase10";
 
 if (process.env.NODE_ENV === "production") {
   throw new Error("Refusing to run demo seed when NODE_ENV=production.");
@@ -389,6 +390,10 @@ const REQUIRED_DEMO_TABLES = [
   "pos_sync_events",
   "employee_pay_rates",
   "employee_financial_ledger_entries",
+  "payroll_runs",
+  "payroll_run_revisions",
+  "payroll_statements",
+  "payroll_corrections",
 ] as const;
 
 async function assertDemoDatabaseAndMigrations(
@@ -958,6 +963,19 @@ async function main() {
       ownerUserId: userIds.owner!,
       empAnanyaId: empAnanya.id,
       empKabirId: empKabir.id,
+    });
+
+    // Seed repeatable Phase 10 closed run (Nov 2026 Airport Kiosk) & ready-to-review run (Jan 2027)
+    await seedPhase10DemoScenarios(prisma, {
+      orgId: org1.id,
+      roasteryId: roastery.id,
+      airportId: airport.id,
+      ownerUserId: userIds.owner!,
+      empVikramId: empVikram.id,
+      empMeeraId: empMeera.id,
+      empAnanyaId: empAnanya.id,
+      managerUserId: userIds.manager!,
+      barDeptId: barDept.id,
     });
 
     // --- Organization 2: Brightleaf Retail Studio (for org switcher & separation) ---

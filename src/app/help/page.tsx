@@ -33,6 +33,7 @@ export default async function HelpPage() {
   const canManageOrg = role === "OWNER" || role === "ADMIN";
   const canReview = hasPermission(role, "attendance:review");
   const canManageKiosk = hasPermission(role, "kiosk:manage") && capMap.kiosk;
+  const canRunPayroll = hasPermission(role, "payroll:run:read");
 
   const sections: Array<{
     id: string;
@@ -159,6 +160,52 @@ export default async function HelpPage() {
           outcome: "The request shows Awaiting approval under My requests until your manager decides.",
           href: "/leave#request-leave",
           linkLabel: "Request leave",
+        },
+        {
+          title: "Check your monthly pay and finalized statements",
+          where: "Sidebar / Bottom bar → My Pay (or Me → My Pay)",
+          steps: [
+            "Open My Pay to see the current month and switch to earlier months using the period selector.",
+            "Estimated take-home pay is shown for open months — approved attendance fixes, overtime, or leave can change it before close. Items waiting for approval appear separately.",
+            "Final take-home pay is shown for closed months and matches your locked statement. Tap Open finalized statement → to view the full breakdown.",
+            "Paid shows bank or cash payments already recorded. Still owed is take-home pay minus payments recorded.",
+          ],
+          outcome: "You can clearly tell the difference between Estimated, Final, Already paid, and Still owed for every month.",
+          href: "/my-pay",
+          linkLabel: "Open My Pay",
+        },
+      ],
+    },
+    {
+      id: "payroll",
+      title: "Payroll closing, Excel exports & reconciliation",
+      description: "Lock periods safely, download reconciliation workbooks, record external payments, and handle late corrections.",
+      show: canRunPayroll && capMap.payroll,
+      tasks: [
+        {
+          title: "Review discrepancies and close a payroll period",
+          where: "Sidebar → Payroll → Payroll runs",
+          steps: [
+            "Set the start date, end date, and branch scope, then click Generate draft.",
+            "Click Review payroll to check unresolved attendance, missing rates, and unapproved overtime.",
+            "Use the Open → link beside each blocker to fix it, then click Review payroll again.",
+            "Once zero blockers remain, click Approve payroll and then Close payroll to lock the snapshot and generate employee statements.",
+          ],
+          outcome: "The run locks with a revision number (for example Rev 1). Future edits to attendance or rates will never change these closed totals.",
+          href: "/payroll?tab=runs",
+          linkLabel: "Open Payroll runs",
+        },
+        {
+          title: "Download Excel, record payments, and handle late corrections",
+          where: "Sidebar → Payroll → Payroll runs (closed run)",
+          steps: [
+            "Click Download Excel (Rev N) for the 3-sheet workbook (Summary, Employee Breakdown with SUM formulas, and Line Trace).",
+            "Under Record payment, enter the bank transfer amount, date, and reference (like UTR-2027-02) to update the remaining balance.",
+            "For a mistake discovered after close, either add an adjustment to an open future period under Late correction or enter a reason and click Reopen run to issue a new revision while preserving old statements and payments.",
+          ],
+          outcome: "Workbook totals, employee statements, and payment reconciliation always match the finalized revision.",
+          href: "/payroll?tab=runs",
+          linkLabel: "Open Payroll reconciliation",
         },
       ],
     },
