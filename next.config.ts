@@ -8,6 +8,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   typedRoutes: false,
   serverExternalPackages: ["better-auth", "@prisma/client"],
+  devIndicators: { position: "bottom-right" },
   ...(allowedDevOrigins.length > 0 ? { allowedDevOrigins } : {}),
 };
 

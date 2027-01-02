@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ComponentType, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from "react";
-import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 import {
   LiveInboxProvider,
@@ -86,6 +85,7 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const [switching, setSwitching] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [switchError, setSwitchError] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState("");
@@ -182,9 +182,27 @@ export function AppShell({
   }
 
   async function handleSignOut() {
-    await authClient.signOut();
-    router.push("/sign-in");
-    router.refresh();
+    if (signingOut) return;
+    setSigningOut(true);
+    setSwitchError(null);
+    try {
+      const res = await fetch("/api/auth/sign-out", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
+      if (!res.ok && res.status !== 401) {
+        setSwitchError("Could not sign out right now. Please try again.");
+        setSigningOut(false);
+        return;
+      }
+      // Hard navigation cleanly closes any open SSE stream and resets cached router state.
+      window.location.assign("/sign-in");
+    } catch {
+      setSwitchError("Could not reach the server to sign out. Please try again.");
+      setSigningOut(false);
+    }
   }
 
   function handleSearchSubmit(e: FormEvent) {
@@ -238,6 +256,7 @@ export function AppShell({
         handleOrgSwitch={handleOrgSwitch}
         handleSignOut={handleSignOut}
         switching={switching}
+        signingOut={signingOut}
         switchError={switchError}
         mobileMenuOpen={mobileMenuOpen}
         setMobileMenuOpen={setMobileMenuOpen}
@@ -264,6 +283,7 @@ function AppShellFrame(props: {
   handleOrgSwitch: (id: string) => Promise<void>;
   handleSignOut: () => Promise<void>;
   switching: boolean;
+  signingOut: boolean;
   switchError: string | null;
   mobileMenuOpen: boolean;
   setMobileMenuOpen: Dispatch<SetStateAction<boolean>>;
@@ -285,6 +305,7 @@ function AppShellFrame(props: {
     handleOrgSwitch,
     handleSignOut,
     switching,
+    signingOut,
     switchError,
     mobileMenuOpen,
     setMobileMenuOpen,
@@ -371,11 +392,16 @@ function AppShellFrame(props: {
           <button
             type="button"
             title="Sign out"
+            aria-label="Sign out"
+            data-testid="sidebar-sign-out"
+            disabled={signingOut}
             onClick={() => void handleSignOut()}
-            className="flex w-full flex-col items-center justify-center gap-1 rounded-[10px] py-2 text-[#A5B4FC] hover:bg-white/[0.10] hover:text-white transition-colors"
+            className="flex w-full flex-col items-center justify-center gap-1 rounded-[10px] py-2 text-[#C7D2FE] hover:bg-white/[0.12] hover:text-white transition-colors disabled:opacity-50"
           >
             <IconLogOut size={16} />
-            <span className="text-[10px] font-medium leading-none">Exit</span>
+            <span className="text-[10px] font-medium leading-none">
+              {signingOut ? "…" : "Exit"}
+            </span>
           </button>
         </div>
       </aside>
@@ -485,10 +511,11 @@ function AppShellFrame(props: {
             </div>
             <button
               type="button"
+              disabled={signingOut}
               onClick={() => void handleSignOut()}
-              className="lg:hidden shrink-0 whitespace-nowrap rounded-[8px] border border-[#E6E8F0] px-2.5 py-1.5 text-[12px] font-semibold text-[#374151]"
+              className="lg:hidden shrink-0 whitespace-nowrap rounded-[8px] border border-[#E6E8F0] px-2.5 py-1.5 text-[12px] font-semibold text-[#374151] disabled:opacity-50"
             >
-              Sign out
+              {signingOut ? "Signing out…" : "Sign out"}
             </button>
           </div>
         </header>
