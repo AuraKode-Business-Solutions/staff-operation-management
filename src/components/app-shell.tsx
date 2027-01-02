@@ -28,6 +28,7 @@ import {
   IconSun,
   IconTablet,
   IconUsers,
+  IconWallet,
   IconX,
 } from "@/components/icons";
 
@@ -101,6 +102,10 @@ export function AppShell({
     activeMembership.role === "HR_PAYROLL" ||
     activeMembership.role === "MANAGER";
 
+  const canAccessPayroll =
+    canManageOrg ||
+    activeMembership.role === "HR_PAYROLL" ||
+    activeMembership.role === "FINANCE";
   const railItems: RailItem[] = (
     [
       { href: "/home", label: "Home", show: true, Icon: IconHome },
@@ -119,6 +124,12 @@ export function AppShell({
         Icon: IconCalendar,
       },
       { href: "/leave", label: "Leave", show: true, Icon: IconSun },
+      {
+        href: "/payroll",
+        label: "Pay",
+        show: canAccessPayroll,
+        Icon: IconWallet,
+      },
       { href: "/employees", label: "Team", show: true, Icon: IconUsers },
       {
         href: "/kiosk/admin",
