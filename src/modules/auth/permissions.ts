@@ -63,7 +63,11 @@ export type Permission =
   | "payroll:export"
   | "payroll:payment:record"
   | "payroll:statement:read:all"
-  | "payroll:statement:read:self";
+  | "payroll:statement:read:self"
+  | "field:manage"
+  | "field:read:all"
+  | "field:read:branch"
+  | "field:visit:self";
 
 const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
   OWNER: [
@@ -118,6 +122,9 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "payroll:payment:record",
     "payroll:statement:read:all",
     "payroll:statement:read:self",
+    "field:manage",
+    "field:read:all",
+    "field:visit:self",
   ],
   ADMIN: [
     "org:settings:read",
@@ -170,6 +177,9 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "payroll:payment:record",
     "payroll:statement:read:all",
     "payroll:statement:read:self",
+    "field:manage",
+    "field:read:all",
+    "field:visit:self",
   ],
   HR_PAYROLL: [
     "branch:read",
@@ -209,6 +219,9 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "payroll:export",
     "payroll:statement:read:all",
     "payroll:statement:read:self",
+    "field:manage",
+    "field:read:all",
+    "field:visit:self",
   ],
   FINANCE: [
     "branch:read",
@@ -260,6 +273,9 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "kiosk:manage",
     "payroll:ledger:read:self",
     "payroll:statement:read:self",
+    "field:manage",
+    "field:read:branch",
+    "field:visit:self",
   ],
   EMPLOYEE: [
     "branch:read",
@@ -274,6 +290,7 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "leave:read:self",
     "payroll:ledger:read:self",
     "payroll:statement:read:self",
+    "field:visit:self",
   ],
   FIELD_REP: [
     "branch:read",
@@ -288,6 +305,7 @@ const ROLE_PERMISSIONS: Record<OrganizationRole, readonly Permission[]> = {
     "leave:read:self",
     "payroll:ledger:read:self",
     "payroll:statement:read:self",
+    "field:visit:self",
   ],
 };
 

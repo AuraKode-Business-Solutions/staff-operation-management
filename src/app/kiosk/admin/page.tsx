@@ -42,11 +42,16 @@ export default async function KioskAdminPage() {
       ? workplaces.filter((w) => w.id === actor.workplaceId)
       : workplaces;
 
+  const enabledCapabilities = Object.entries(capMap)
+    .filter(([, enabled]) => enabled)
+    .map(([k]) => k);
+
   return (
     <AppShell
       user={{ displayName: ctx.displayName, email: ctx.email }}
       activeMembership={ctx.activeMembership}
       memberships={ctx.memberships}
+      enabledCapabilities={enabledCapabilities}
     >
       <KioskAdminClient
         kioskEnabled={capMap.kiosk}

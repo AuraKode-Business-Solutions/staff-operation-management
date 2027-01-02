@@ -294,6 +294,10 @@ model Organization {
   payrollRunRevisions PayrollRunRevision[]
   payrollStatements   PayrollStatement[]
   payrollCorrections  PayrollCorrection[]
+  fieldTerritories    FieldTerritory[]
+  fieldSites          FieldSite[]
+  fieldVisits         FieldVisit[]
+  fieldVisitEvents    FieldVisitEvent[]
   posEmployeeMappings PosEmployeeMapping[]
   posSyncEvents       PosSyncEvent[]
   auditEvents         SystemAuditEvent[]
@@ -354,6 +358,8 @@ model Workplace {
   posDeviceMappings   PosIntegrationMapping[]
   payrollRuns         PayrollRun[]
   payrollStatements   PayrollStatement[]
+  fieldTerritories    FieldTerritory[]
+  fieldVisits         FieldVisit[]
 
   @@unique([organizationId, id], map: "workplaces_org_id_id_key")
   @@unique([organizationId, code], map: "workplaces_org_id_code_key")
@@ -419,6 +425,8 @@ model UserAccount {
   approvedPayrollRevs     PayrollRunRevision[]         @relation("PayrollRevApprover")
   closedPayrollRevs       PayrollRunRevision[]         @relation("PayrollRevCloser")
   payrollCorrections      PayrollCorrection[]          @relation("PayrollCorrectionActor")
+  createdFieldVisits      FieldVisit[]                 @relation("FieldVisitCreator")
+  reviewedFieldVisits     FieldVisit[]                 @relation("FieldVisitReviewer")
 
   @@map("user_accounts")
 }
@@ -546,6 +554,8 @@ model Employee {
   financialLedger     EmployeeFinancialLedgerEntry[]
   payrollStatements   PayrollStatement[]
   payrollCorrections  PayrollCorrection[]
+  fieldVisits         FieldVisit[]
+  fieldVisitEvents    FieldVisitEvent[]
 
   @@unique([organizationId, id], map: "employees_org_id_id_key")
   @@unique([organizationId, employeeCode], map: "employees_org_id_code_key")
@@ -1662,4 +1672,174 @@ model PayrollCorrection {
 
   @@index([organizationId, payrollRunId, createdAt(sort: Desc)], map: "payroll_corrections_org_run_idx")
   @@map("payroll_corrections")
+}
+
+// --- Phase 11: Field Assignments and Geotagged Visits ---
+
+enum FieldVerificationMethod {
+  GPS
+  SITE_QR
+  GPS_OR_QR
+  MANUAL_REVIEW
+}
+
+enum FieldVisitStatus {
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  NEEDS_REVIEW
+  CANCELLED
+}
+
+enum FieldEventType {
+  CHECK_IN
+  CHECK_OUT
+}
+
+enum FieldEventStatus {
+  ACCEPTED
+  REJECTED
+  NEEDS_REVIEW
+}
+
+/// Logical sales/service territory grouping customer sites (Phase 11).
+model FieldTerritory {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  workplaceId    String?  @map("workplace_id") @db.Uuid
+  code           String
+  name           String
+  description    String?
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workplace    Workplace?   @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+  sites        FieldSite[]
+  visits       FieldVisit[]
+
+  @@unique([organizationId, id], map: "field_territories_org_id_id_key")
+  @@unique([organizationId, code], map: "field_territories_org_code_key")
+  @@map("field_territories")
+}
+
+/// Customer / job sites — kept strictly distinct from shift attendance workplaces (Phase 11).
+model FieldSite {
+  id                   String                  @id @default(uuid()) @db.Uuid
+  organizationId       String                  @map("organization_id") @db.Uuid
+  territoryId          String?                 @map("territory_id") @db.Uuid
+  code                 String
+  name                 String
+  customerName         String                  @map("customer_name")
+  address              String?
+  contactName          String?                 @map("contact_name")
+  contactPhone         String?                 @map("contact_phone")
+  latitude             Float?
+  longitude            Float?
+  geofenceRadiusMeters Int                     @default(75) @map("geofence_radius_meters")
+  verificationMethod   FieldVerificationMethod @default(GPS_OR_QR) @map("verification_method")
+  siteQrTokenHash      String?                 @map("site_qr_token_hash")
+  siteQrHint           String?                 @map("site_qr_hint")
+  requirePhoto         Boolean                 @default(false) @map("require_photo")
+  requireSignOff       Boolean                 @default(false) @map("require_sign_off")
+  /// Default false: visits stay separate from shift attendance unless explicitly enabled.
+  countsForAttendance  Boolean                 @default(false) @map("counts_for_attendance")
+  isActive             Boolean                 @default(true) @map("is_active")
+  createdAt            DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  territory    FieldTerritory? @relation(fields: [organizationId, territoryId], references: [organizationId, id], onDelete: Restrict)
+  visits       FieldVisit[]
+
+  @@unique([organizationId, id], map: "field_sites_org_id_id_key")
+  @@unique([organizationId, code], map: "field_sites_org_code_key")
+  @@index([organizationId, territoryId], map: "field_sites_org_territory_idx")
+  @@map("field_sites")
+}
+
+/// Assigned one-time or recurring customer/job-site visit (Phase 11).
+model FieldVisit {
+  id                 String           @id @default(uuid()) @db.Uuid
+  organizationId     String           @map("organization_id") @db.Uuid
+  siteId             String           @map("site_id") @db.Uuid
+  territoryId        String?          @map("territory_id") @db.Uuid
+  assignedEmployeeId String           @map("assigned_employee_id") @db.Uuid
+  workplaceId        String?          @map("workplace_id") @db.Uuid
+  scheduledDate      DateTime         @map("scheduled_date") @db.Date
+  windowStartLocal   String?          @map("window_start_local")
+  windowEndLocal     String?          @map("window_end_local")
+  timezone           String           @default("Asia/Kolkata")
+  instructions       String?
+  status             FieldVisitStatus @default(ASSIGNED)
+  /// Incremented on every reassignment or cancellation to detect offline conflicts.
+  assignmentVersion  Int              @default(1) @map("assignment_version")
+  recurrenceGroupId  String?          @map("recurrence_group_id")
+  idempotencyKey     String           @map("idempotency_key")
+  checkInAt          DateTime?        @map("check_in_at") @db.Timestamptz(3)
+  checkOutAt         DateTime?        @map("check_out_at") @db.Timestamptz(3)
+  lastEventStatus    FieldEventStatus? @map("last_event_status")
+  reviewReason       String?          @map("review_reason")
+  cancelReason       String?          @map("cancel_reason")
+  reviewedByUserId   String?          @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt         DateTime?        @map("reviewed_at") @db.Timestamptz(3)
+  decisionNote       String?          @map("decision_note")
+  createdByUserId    String?          @map("created_by_user_id") @db.Uuid
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  site         FieldSite         @relation(fields: [organizationId, siteId], references: [organizationId, id], onDelete: Restrict)
+  territory    FieldTerritory?   @relation(fields: [organizationId, territoryId], references: [organizationId, id], onDelete: Restrict)
+  employee     Employee          @relation(fields: [organizationId, assignedEmployeeId], references: [organizationId, id], onDelete: Cascade)
+  workplace    Workplace?        @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+  createdBy    UserAccount?      @relation("FieldVisitCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  reviewedBy   UserAccount?      @relation("FieldVisitReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  events       FieldVisitEvent[]
+
+  @@unique([organizationId, id], map: "field_visits_org_id_id_key")
+  @@unique([organizationId, idempotencyKey], map: "field_visits_org_idem_key")
+  @@index([organizationId, scheduledDate, status], map: "field_visits_org_date_status_idx")
+  @@index([organizationId, assignedEmployeeId, scheduledDate], map: "field_visits_org_emp_date_idx")
+  @@map("field_visits")
+}
+
+/// Append-only geotagged visit check-in/out & offline sync log (Phase 11).
+model FieldVisitEvent {
+  id                        String           @id @default(uuid()) @db.Uuid
+  organizationId            String           @map("organization_id") @db.Uuid
+  visitId                   String           @map("visit_id") @db.Uuid
+  employeeId                String           @map("employee_id") @db.Uuid
+  clientEventId             String           @map("client_event_id")
+  eventType                 FieldEventType   @map("event_type")
+  methodUsed                String           @map("method_used")
+  capturedAtUtc             DateTime         @map("captured_at_utc") @db.Timestamptz(3)
+  receivedAtUtc             DateTime         @default(now()) @map("received_at_utc") @db.Timestamptz(3)
+  isOfflineSync             Boolean          @default(false) @map("is_offline_sync")
+  locationStatus            LocationStatus   @map("location_status")
+  latitude                  Float?
+  longitude                 Float?
+  accuracyMeters            Float?           @map("accuracy_meters")
+  distanceMeters            Int?             @map("distance_meters")
+  geofenceRadiusMeters      Int?             @map("geofence_radius_meters")
+  verificationStatus        FieldEventStatus @map("verification_status")
+  decisionReason            String           @map("decision_reason")
+  conflictCode              String?          @map("conflict_code")
+  expectedAssignmentVersion Int?             @map("expected_assignment_version")
+  isSimulatedLocation       Boolean          @default(false) @map("is_simulated_location")
+  photoDataUrl              String?          @map("photo_data_url")
+  signOffName               String?          @map("sign_off_name")
+  signOffNote               String?          @map("sign_off_note")
+  note                      String?
+  attendancePunchEventId    String?          @map("attendance_punch_event_id") @db.Uuid
+  createdAt                 DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  visit        FieldVisit   @relation(fields: [organizationId, visitId], references: [organizationId, id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, clientEventId], map: "field_visit_events_org_client_key")
+  @@index([organizationId, visitId, capturedAtUtc(sort: Desc)], map: "field_visit_events_org_visit_ts_idx")
+  @@map("field_visit_events")
 }

@@ -40,6 +40,10 @@ import { seedPhase7DemoScenarios } from "./seed-demo-phase7";
 import { seedPhase8DemoScenarios } from "./seed-demo-phase8";
 import { seedPhase9DemoScenarios } from "./seed-demo-phase9";
 import { seedPhase10DemoScenarios } from "./seed-demo-phase10";
+import {
+  appendOrReplaceFieldSection,
+  seedPhase11DemoScenarios,
+} from "./seed-demo-phase11";
 
 if (process.env.NODE_ENV === "production") {
   throw new Error("Refusing to run demo seed when NODE_ENV=production.");
@@ -117,6 +121,14 @@ const ACCOUNT_SPECS: DemoAccountSpec[] = [
     roleLabel: "Team member (Other branch)",
     branchLabel: "Airport Kiosk",
     purpose: "Used to verify the Central Roastery manager cannot see or manage Airport Kiosk staff/punches.",
+  },
+  {
+    key: "field_rep",
+    email: "fieldrep@brightleaf.demo.local",
+    displayName: "Devika Rao (Field Rep)",
+    roleLabel: "Field rep",
+    branchLabel: "Central Roastery / Bengaluru Central",
+    purpose: "Open My Visits on a phone to check in/out by GPS or Site QR, test offline queueing, and verify out-of-scope visit denial.",
   },
 ];
 
@@ -394,6 +406,10 @@ const REQUIRED_DEMO_TABLES = [
   "payroll_run_revisions",
   "payroll_statements",
   "payroll_corrections",
+  "field_territories",
+  "field_sites",
+  "field_visits",
+  "field_visit_events",
 ] as const;
 
 async function assertDemoDatabaseAndMigrations(
@@ -978,6 +994,18 @@ async function main() {
       barDeptId: barDept.id,
     });
 
+    // Seed repeatable Phase 11 Field Rep login, territories, customer sites, and visits
+    await seedPhase11DemoScenarios(prisma, {
+      orgId: org1.id,
+      roasteryId: roastery.id,
+      airportId: airport.id,
+      ownerUserId: userIds.owner!,
+      fieldRepUserId: userIds.field_rep!,
+      empMeeraId: empMeera.id,
+      barDeptId: barDept.id,
+      todayIso,
+    });
+
     // --- Organization 2: Brightleaf Retail Studio (for org switcher & separation) ---
     const org2 = await ensureOrganization(prisma, {
       id: DEMO_ORG_2_ID,
@@ -1017,6 +1045,7 @@ async function main() {
 
     // Write untracked local credentials handoff file (never printed to stdout!)
     writeCredentialsFile(passwords, dbName);
+    appendOrReplaceFieldSection();
 
     console.log(`Demo seed complete for database "${dbName}".`);
     console.log(`Organizations: Brightleaf Coffee & Bistro, Brightleaf Retail Studio`);

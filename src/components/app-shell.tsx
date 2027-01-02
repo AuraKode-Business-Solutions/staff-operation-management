@@ -81,6 +81,7 @@ export function AppShell({
   user,
   activeMembership,
   memberships,
+  enabledCapabilities = [],
   children,
 }: AppShellProps) {
   const pathname = usePathname();
@@ -107,7 +108,17 @@ export function AppShell({
     canManageOrg ||
     activeMembership.role === "HR_PAYROLL" ||
     activeMembership.role === "FINANCE";
+  const fieldEnabled = enabledCapabilities.includes("field_sales");
+  const canManageField =
+    fieldEnabled &&
+    (canManageOrg ||
+      activeMembership.role === "HR_PAYROLL" ||
+      activeMembership.role === "FINANCE" ||
+      activeMembership.role === "MANAGER");
   const hasLinkedEmployee = Boolean(activeMembership.hasLinkedEmployee);
+  const canViewMyVisits =
+    fieldEnabled &&
+    (activeMembership.role === "FIELD_REP" || hasLinkedEmployee);
   const canViewPersonalPay =
     hasLinkedEmployee &&
     (activeMembership.role === "EMPLOYEE" ||
@@ -145,6 +156,18 @@ export function AppShell({
         show: canViewPersonalPay,
         Icon: IconWallet,
       },
+      {
+        href: "/field",
+        label: "Field",
+        show: canManageField,
+        Icon: IconMapPin,
+      },
+      {
+        href: "/visits",
+        label: "Visits",
+        show: canViewMyVisits && !canManageField,
+        Icon: IconMapPin,
+      },
       { href: "/employees", label: "Team", show: true, Icon: IconUsers },
       {
         href: "/kiosk/admin",
@@ -169,6 +192,9 @@ export function AppShell({
 
   const mobileLinks = [
     ...railItems,
+    ...(canViewMyVisits && canManageField
+      ? [{ href: "/visits", label: "My Visits", show: true, Icon: IconMapPin }]
+      : []),
     { href: "/schedule", label: "My Schedule", show: true, Icon: IconCalendarCheck },
     { href: "/help", label: "How to use", show: true, Icon: IconHelp },
   ];
@@ -247,16 +273,27 @@ export function AppShell({
           Icon: canAccessPayroll || canViewPersonalPay ? IconWallet : IconCalendar,
         },
       ]
-    : [
-        { href: "/home", label: "Home", Icon: IconHome },
-        { href: "/attendance", label: "Today", Icon: IconClock },
-        { href: "/leave", label: "Leave", Icon: IconSun },
-        {
-          href: canViewPersonalPay ? "/my-pay" : "/portal",
-          label: canViewPersonalPay ? "My Pay" : "Me",
-          Icon: canViewPersonalPay ? IconWallet : IconPortal,
-        },
-      ];
+    : activeMembership.role === "FIELD_REP" && fieldEnabled
+      ? [
+          { href: "/visits", label: "My Visits", Icon: IconMapPin },
+          { href: "/attendance", label: "Today", Icon: IconClock },
+          { href: "/leave", label: "Leave", Icon: IconSun },
+          {
+            href: canViewPersonalPay ? "/my-pay" : "/portal",
+            label: canViewPersonalPay ? "My Pay" : "Me",
+            Icon: canViewPersonalPay ? IconWallet : IconPortal,
+          },
+        ]
+      : [
+          { href: "/home", label: "Home", Icon: IconHome },
+          { href: "/attendance", label: "Today", Icon: IconClock },
+          { href: "/leave", label: "Leave", Icon: IconSun },
+          {
+            href: canViewPersonalPay ? "/my-pay" : "/portal",
+            label: canViewPersonalPay ? "My Pay" : "Me",
+            Icon: canViewPersonalPay ? IconWallet : IconPortal,
+          },
+        ];
 
   return (
     <LiveInboxProvider

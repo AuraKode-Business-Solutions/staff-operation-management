@@ -34,6 +34,7 @@ export default async function HelpPage() {
   const canReview = hasPermission(role, "attendance:review");
   const canManageKiosk = hasPermission(role, "kiosk:manage") && capMap.kiosk;
   const canRunPayroll = hasPermission(role, "payroll:run:read");
+  const canManageField = hasPermission(role, "field:manage") && capMap.field_sales;
 
   const sections: Array<{
     id: string;
@@ -206,6 +207,40 @@ export default async function HelpPage() {
           outcome: "Workbook totals, employee statements, and payment reconciliation always match the finalized revision.",
           href: "/payroll?tab=runs",
           linkLabel: "Open Payroll reconciliation",
+        },
+      ],
+    },
+    {
+      id: "field",
+      title: "Field assignments & geotagged visits",
+      description: "Organize customer sites, assign visits, check in online or offline, and review exceptions.",
+      show: capMap.field_sales,
+      tasks: [
+        {
+          title: "Assign customer visits and review field check-ins",
+          where: "Sidebar → Field",
+          steps: [
+            "Open Sites & territories to add customer sites (kept distinct from shift clock-in branches).",
+            "Switch to Assign visit, pick a customer site, field rep, date, time window, and optional repeat rule, then click Assign visit.",
+            "On Visits board, click any visit to inspect GPS distance, accuracy, photo evidence, sign-off, and review Needs review events using Approve or Reject.",
+            "Use Reassign or Cancel with a reason if plans change; any offline action captured before the change will be flagged for review instead of overwriting the wrong visit.",
+          ],
+          outcome: "Authorized managers see live Assigned, In progress, Completed, and Needs review status with a full audit log.",
+          href: canManageField ? "/field" : undefined,
+          linkLabel: canManageField ? "Open Field" : undefined,
+        },
+        {
+          title: "Check in, check out, and sync offline visits",
+          where: "Bottom bar / Menu → My Visits",
+          steps: [
+            "Open My Visits to view today's customer sites, windows, and instructions.",
+            "Tap Check in, choose Use GPS or Site QR (plus optional photo or customer sign-off), and tap Confirm check in.",
+            "If you have no signal, toggle Queue offline (or submit while offline) so the action shows Saved on this device.",
+            "When back online, tap Sync now — accepted events move to Synced, and conflicts or uncertain GPS readings move to Needs review.",
+          ],
+          outcome: "Your visit updates cleanly with original capture time and server receipt time preserved. Visits stay separate from shift attendance unless enabled on the site.",
+          href: "/visits",
+          linkLabel: "Open My Visits",
         },
       ],
     },
