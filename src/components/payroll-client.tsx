@@ -1,8 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { StatusTag } from "@/components/editorial-ui";
+import {
+  PayrollRunsPanel,
+  type PayrollRunSummaryRow,
+} from "@/components/payroll-runs-panel";
 import type { SerializedPayPreview } from "@/modules/payroll/service";
 import { formatMinorUnits } from "@/modules/shared/money";
 
@@ -106,23 +111,65 @@ function makeClientKey(prefix: string): string {
   return `${prefix}:${rand}`;
 }
 
+interface StatementSummaryRow {
+  id: string;
+  runLabel: string;
+  revisionNumber: number;
+  isCurrentRevision: boolean;
+  periodStart: string;
+  periodEnd: string;
+  employeeCode: string;
+  employeeName: string;
+  workplaceName: string;
+  currency: string;
+  earnedMinor: string;
+  netPayableMinor: string;
+  paymentsRecordedMinor: string;
+  remainingBalanceMinor: string;
+}
+
 export function PayrollClient(props: {
   payrollEnabled: boolean;
+  initialTab?: string;
   canPreview: boolean;
   canReadRates: boolean;
   canWriteRates: boolean;
   canWriteLedger: boolean;
+  canRunRead: boolean;
+  canRunReview: boolean;
+  canRunApprove: boolean;
+  canRunClose: boolean;
+  canExport: boolean;
+  canRecordPayment: boolean;
   initialPeriodStart: string;
   initialPeriodEnd: string;
   initialPreview: PreviewResponse | null;
+  initialRuns: PayrollRunSummaryRow[];
+  initialStatements: StatementSummaryRow[];
+  workplaces: Array<{ id: string; name: string }>;
   initialRates: PayRateRow[];
   initialLedger: LedgerRow[];
   employees: EmployeeOption[];
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<"preview" | "rates" | "ledger">(
-    props.canPreview ? "preview" : "ledger",
-  );
+  type TabKey = "runs" | "preview" | "rates" | "ledger" | "statements";
+  const resolveDefaultTab = (): TabKey => {
+    if (
+      props.initialTab === "runs" ||
+      props.initialTab === "preview" ||
+      props.initialTab === "rates" ||
+      props.initialTab === "ledger" ||
+      props.initialTab === "statements"
+    ) {
+      if (props.initialTab === "runs" && props.canRunRead) return "runs";
+      if (props.initialTab === "preview" && props.canPreview) return "preview";
+      if (props.initialTab === "rates" && props.canReadRates) return "rates";
+      if (props.initialTab === "statements") return "statements";
+      if (props.initialTab === "ledger") return "ledger";
+    }
+    return props.canRunRead ? "runs" : "statements";
+  };
+  const [tab, setTab] = useState<TabKey>(resolveDefaultTab);
 
   // Preview state
   const [periodStart, setPeriodStart] = useState(props.initialPeriodStart);
@@ -310,12 +357,14 @@ export function PayrollClient(props: {
       <header className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border)] pb-4">
         <div>
           <h1 className="text-[24px] font-semibold tracking-[-0.025em] text-[var(--text-primary)] lg:text-[26px]">
-            {props.canPreview ? "Pay preview & employee dues" : "My salary ledger"}
+            {props.canRunRead
+              ? "Payroll, closing & reconciliation"
+              : "My pay statements & ledger"}
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            {props.canPreview
-              ? "Review earned wages, adjustments, advances, and actual payments separately. Period closing & exports arrive in Phase 10."
-              : "View your recorded earnings, adjustments, reimbursements, and payments."}
+            {props.canRunRead
+              ? "Review discrepancies, approve and close locked periods, export Excel, reconcile external payments, and handle late corrections."
+              : "View your approved pay statements, recorded payments, and remaining balances."}
           </p>
         </div>
 
@@ -324,6 +373,21 @@ export function PayrollClient(props: {
           aria-label="Payroll sections"
           className="inline-flex flex-wrap items-center gap-1 rounded-[9px] border border-[var(--border)] bg-white p-1 text-xs font-semibold"
         >
+          {props.canRunRead && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "runs"}
+              onClick={() => setTab("runs")}
+              className={`rounded-[7px] px-3 py-1.5 whitespace-nowrap ${
+                tab === "runs"
+                  ? "bg-[var(--accent)] text-white shadow-sm"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              Payroll runs ({props.initialRuns.length})
+            </button>
+          )}
           {props.canPreview && (
             <button
               type="button"
@@ -357,6 +421,21 @@ export function PayrollClient(props: {
           <button
             type="button"
             role="tab"
+            aria-selected={tab === "statements"}
+            onClick={() => setTab("statements")}
+            className={`rounded-[7px] px-3 py-1.5 whitespace-nowrap ${
+              tab === "statements"
+                ? "bg-[var(--accent)] text-white shadow-sm"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            {props.canRunRead
+              ? `Statements (${props.initialStatements.length})`
+              : `My statements (${props.initialStatements.length})`}
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={tab === "ledger"}
             onClick={() => setTab("ledger")}
             className={`rounded-[7px] px-3 py-1.5 whitespace-nowrap ${
@@ -365,7 +444,7 @@ export function PayrollClient(props: {
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
-            Employee ledger ({props.initialLedger.length})
+            Ledger ({props.initialLedger.length})
           </button>
         </div>
       </header>
@@ -391,6 +470,92 @@ export function PayrollClient(props: {
           className="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-bg)] px-4 py-3 text-sm text-[var(--ok-text)]"
         >
           {notice}
+        </div>
+      )}
+
+      {/* TAB: PAYROLL RUNS (Phase 10) */}
+      {tab === "runs" && props.canRunRead && (
+        <PayrollRunsPanel
+          initialRuns={props.initialRuns}
+          workplaces={props.workplaces}
+          payrollEnabled={props.payrollEnabled}
+          canReview={props.canRunReview}
+          canApprove={props.canRunApprove}
+          canClose={props.canRunClose}
+          canExport={props.canExport}
+          canRecordPayment={props.canRecordPayment}
+          canWriteLedger={props.canWriteLedger}
+          defaultPeriodStart={props.initialPeriodStart}
+          defaultPeriodEnd={props.initialPeriodEnd}
+          onNotice={(m) => {
+            setError(null);
+            setNotice(m);
+            router.refresh();
+          }}
+          onError={(m) => setError(m)}
+        />
+      )}
+
+      {/* TAB: STATEMENTS (Phase 10 — phone-friendly cards) */}
+      {tab === "statements" && (
+        <div className="space-y-3">
+          {props.initialStatements.length === 0 ? (
+            <div className="keka-card p-10 text-center text-sm text-[var(--text-muted)]">
+              No finalized pay statements are available yet. Statements appear here once a payroll period is closed and locked.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {props.initialStatements.map((s) => (
+                <article key={s.id} className="keka-card p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-bold text-[var(--text-primary)]">
+                        {s.employeeName}{" "}
+                        <span className="font-mono text-xs font-normal text-[var(--text-muted)]">
+                          {s.employeeCode}
+                        </span>
+                      </p>
+                      <p className="text-xs text-[var(--text-muted)] tnum">
+                        {s.periodStart} to {s.periodEnd} · {s.workplaceName}
+                      </p>
+                    </div>
+                    <StatusTag tone={s.isCurrentRevision ? "ok" : "warn"}>
+                      Rev {s.revisionNumber}
+                      {s.isCurrentRevision ? "" : " (Old)"}
+                    </StatusTag>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 border-t border-[var(--border)] pt-2.5 text-xs tnum">
+                    <div>
+                      <p className="text-[var(--text-muted)] text-[10.5px]">Net pay</p>
+                      <p className="font-mono font-bold text-[var(--text-primary)]">
+                        {fmt(s.netPayableMinor, s.currency)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[var(--text-muted)] text-[10.5px]">Paid</p>
+                      <p className="font-mono font-bold text-[var(--ok-text)]">
+                        {fmt(s.paymentsRecordedMinor, s.currency)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[var(--text-muted)] text-[10.5px]">Balance</p>
+                      <p className="font-mono font-bold text-[var(--accent)]">
+                        {fmt(s.remainingBalanceMinor, s.currency)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex justify-end">
+                    <Link
+                      href={`/payroll/statements/${s.id}`}
+                      className="inline-flex h-[34px] items-center rounded-[8px] bg-[var(--accent-soft)] px-3 text-xs font-semibold text-[var(--accent)] hover:underline"
+                    >
+                      Open statement →
+                    </Link>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

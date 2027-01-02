@@ -290,6 +290,10 @@ model Organization {
   posDeviceMappings   PosIntegrationMapping[]
   payRates            EmployeePayRate[]
   financialLedger     EmployeeFinancialLedgerEntry[]
+  payrollRuns         PayrollRun[]
+  payrollRunRevisions PayrollRunRevision[]
+  payrollStatements   PayrollStatement[]
+  payrollCorrections  PayrollCorrection[]
   posEmployeeMappings PosEmployeeMapping[]
   posSyncEvents       PosSyncEvent[]
   auditEvents         SystemAuditEvent[]
@@ -348,6 +352,8 @@ model Workplace {
   dailyRecords        AttendanceDailyRecord[]
   leaveRequests       LeaveRequest[]
   posDeviceMappings   PosIntegrationMapping[]
+  payrollRuns         PayrollRun[]
+  payrollStatements   PayrollStatement[]
 
   @@unique([organizationId, id], map: "workplaces_org_id_id_key")
   @@unique([organizationId, code], map: "workplaces_org_id_code_key")
@@ -404,6 +410,15 @@ model UserAccount {
   revokedDevices          DeviceRegistration[]         @relation("DeviceRevoker")
   createdPayRates         EmployeePayRate[]            @relation("PayRateCreator")
   financialLedgerEntries  EmployeeFinancialLedgerEntry[] @relation("FinancialLedgerActor")
+  createdPayrollRuns      PayrollRun[]                 @relation("PayrollRunCreator")
+  reviewedPayrollRuns     PayrollRun[]                 @relation("PayrollRunReviewer")
+  approvedPayrollRuns     PayrollRun[]                 @relation("PayrollRunApprover")
+  closedPayrollRuns       PayrollRun[]                 @relation("PayrollRunCloser")
+  reopenedPayrollRuns     PayrollRun[]                 @relation("PayrollRunReopener")
+  reviewedPayrollRevs     PayrollRunRevision[]         @relation("PayrollRevReviewer")
+  approvedPayrollRevs     PayrollRunRevision[]         @relation("PayrollRevApprover")
+  closedPayrollRevs       PayrollRunRevision[]         @relation("PayrollRevCloser")
+  payrollCorrections      PayrollCorrection[]          @relation("PayrollCorrectionActor")
 
   @@map("user_accounts")
 }
@@ -529,6 +544,8 @@ model Employee {
   posMappings         PosEmployeeMapping[]
   payRates            EmployeePayRate[]
   financialLedger     EmployeeFinancialLedgerEntry[]
+  payrollStatements   PayrollStatement[]
+  payrollCorrections  PayrollCorrection[]
 
   @@unique([organizationId, id], map: "employees_org_id_id_key")
   @@unique([organizationId, employeeCode], map: "employees_org_id_code_key")
@@ -1438,4 +1455,211 @@ model EmployeeFinancialLedgerEntry {
   @@index([organizationId, employeeId, effectiveDate(sort: Desc)], map: "emp_fin_ledger_org_emp_date_idx")
   @@index([organizationId, employeeId, periodStart, periodEnd], map: "emp_fin_ledger_org_emp_period_idx")
   @@map("employee_financial_ledger_entries")
+}
+
+// --- Phase 10: Payroll Approval, Closing, Immutable Snapshots, Exports & Reconciliation ---
+
+enum PayrollRunStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  CLOSED
+  REOPENED
+  SUPERSEDED
+}
+
+enum PayrollCorrectionMode {
+  LATER_PERIOD_ADJUSTMENT
+  REOPENED_REVISION
+}
+
+enum PayrollCorrectionStatus {
+  APPLIED
+  PENDING_RECLOSE
+}
+
+/// Lifecycle record for a payroll period run (Phase 10).
+model PayrollRun {
+  id                           String           @id @default(uuid()) @db.Uuid
+  organizationId               String           @map("organization_id") @db.Uuid
+  workplaceId                  String?          @map("workplace_id") @db.Uuid
+  label                        String
+  periodStart                  DateTime         @map("period_start") @db.Date
+  periodEnd                    DateTime         @map("period_end") @db.Date
+  timezone                     String
+  currency                     String           @db.Char(3)
+  roundingRule                 String           @default("HALF_UP") @map("rounding_rule")
+  status                       PayrollRunStatus @default(DRAFT)
+  activeRevisionNumber         Int              @default(0) @map("active_revision_number")
+  inputFingerprint             String           @map("input_fingerprint")
+  reviewedFingerprint          String?          @map("reviewed_fingerprint")
+  employeeCount                Int              @default(0) @map("employee_count")
+  blockerCount                 Int              @default(0) @map("blocker_count")
+  warningCount                 Int              @default(0) @map("warning_count")
+  totalEarnedMinor             BigInt           @default(0) @map("total_earned_minor")
+  totalAdjustmentsNetMinor     BigInt           @default(0) @map("total_adjustments_net_minor")
+  totalNetPayableMinor         BigInt           @default(0) @map("total_net_payable_minor")
+  totalPaymentsMinor           BigInt           @default(0) @map("total_payments_minor")
+  totalAdvanceOutstandingMinor BigInt           @default(0) @map("total_advance_outstanding_minor")
+  totalRemainingDuesMinor      BigInt           @default(0) @map("total_remaining_dues_minor")
+  latestDraftSnapshot          Json             @default("{}") @map("latest_draft_snapshot")
+  discrepanciesSnapshot        Json             @default("[]") @map("discrepancies_snapshot")
+  createdByUserId              String?          @map("created_by_user_id") @db.Uuid
+  reviewedByUserId             String?          @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt                   DateTime?        @map("reviewed_at") @db.Timestamptz(3)
+  reviewNotes                  String?          @map("review_notes")
+  approvedByUserId             String?          @map("approved_by_user_id") @db.Uuid
+  approvedAt                   DateTime?        @map("approved_at") @db.Timestamptz(3)
+  approvalNotes                String?          @map("approval_notes")
+  closedByUserId               String?          @map("closed_by_user_id") @db.Uuid
+  closedAt                     DateTime?        @map("closed_at") @db.Timestamptz(3)
+  closeNotes                   String?          @map("close_notes")
+  reopenedByUserId             String?          @map("reopened_by_user_id") @db.Uuid
+  reopenedAt                   DateTime?        @map("reopened_at") @db.Timestamptz(3)
+  reopenReason                 String?          @map("reopen_reason")
+  createdAt                    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workplace    Workplace?           @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+  createdBy    UserAccount?         @relation("PayrollRunCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  reviewedBy   UserAccount?         @relation("PayrollRunReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  approvedBy   UserAccount?         @relation("PayrollRunApprover", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  closedBy     UserAccount?         @relation("PayrollRunCloser", fields: [closedByUserId], references: [id], onDelete: SetNull)
+  reopenedBy   UserAccount?         @relation("PayrollRunReopener", fields: [reopenedByUserId], references: [id], onDelete: SetNull)
+  revisions    PayrollRunRevision[]
+  statements   PayrollStatement[]
+  corrections  PayrollCorrection[]
+
+  @@unique([organizationId, id], map: "payroll_runs_org_id_id_key")
+  @@index([organizationId, periodStart(sort: Desc), periodEnd], map: "payroll_runs_org_period_idx")
+  @@index([organizationId, status], map: "payroll_runs_org_status_idx")
+  @@map("payroll_runs")
+}
+
+/// Strictly immutable snapshot written inside the payroll close transaction (Phase 10).
+model PayrollRunRevision {
+  id                           String    @id @default(uuid()) @db.Uuid
+  organizationId               String    @map("organization_id") @db.Uuid
+  payrollRunId                 String    @map("payroll_run_id") @db.Uuid
+  revisionNumber               Int       @map("revision_number")
+  isCurrent                    Boolean   @default(true) @map("is_current")
+  periodStart                  DateTime  @map("period_start") @db.Date
+  periodEnd                    DateTime  @map("period_end") @db.Date
+  timezone                     String
+  currency                     String    @db.Char(3)
+  roundingRule                 String    @map("rounding_rule")
+  inputFingerprint             String    @map("input_fingerprint")
+  employeeCount                Int       @map("employee_count")
+  totalEarnedMinor             BigInt    @map("total_earned_minor")
+  totalAdjustmentsNetMinor     BigInt    @map("total_adjustments_net_minor")
+  totalNetPayableMinor         BigInt    @map("total_net_payable_minor")
+  totalPaymentsAtCloseMinor    BigInt    @map("total_payments_at_close_minor")
+  totalAdvanceOutstandingMinor BigInt    @map("total_advance_outstanding_minor")
+  totalRemainingDuesAtClose    BigInt    @map("total_remaining_dues_at_close_minor")
+  summarySnapshot              Json      @map("summary_snapshot")
+  reviewedByUserId             String?   @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt                   DateTime? @map("reviewed_at") @db.Timestamptz(3)
+  approvedByUserId             String?   @map("approved_by_user_id") @db.Uuid
+  approvedAt                   DateTime? @map("approved_at") @db.Timestamptz(3)
+  closedByUserId               String?   @map("closed_by_user_id") @db.Uuid
+  closedAt                     DateTime  @default(now()) @map("closed_at") @db.Timestamptz(3)
+  closeNotes                   String?   @map("close_notes")
+  reopenReason                 String?   @map("reopen_reason")
+  createdAt                    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization    Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  payrollRun      PayrollRun          @relation(fields: [organizationId, payrollRunId], references: [organizationId, id], onDelete: Restrict)
+  reviewedBy      UserAccount?        @relation("PayrollRevReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  approvedBy      UserAccount?        @relation("PayrollRevApprover", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  closedBy        UserAccount?        @relation("PayrollRevCloser", fields: [closedByUserId], references: [id], onDelete: SetNull)
+  statements      PayrollStatement[]
+  baseCorrections PayrollCorrection[] @relation("CorrectionBaseRevision")
+  newCorrections  PayrollCorrection[] @relation("CorrectionNewRevision")
+
+  @@unique([organizationId, id], map: "payroll_run_revisions_org_id_id_key")
+  @@unique([organizationId, payrollRunId, revisionNumber], map: "payroll_run_revisions_org_run_rev_key")
+  @@index([organizationId, payrollRunId, isCurrent], map: "payroll_run_revisions_org_run_cur_idx")
+  @@map("payroll_run_revisions")
+}
+
+/// Immutable per-employee finalized pay statement snapshot (Phase 10).
+model PayrollStatement {
+  id                           String   @id @default(uuid()) @db.Uuid
+  organizationId               String   @map("organization_id") @db.Uuid
+  payrollRunId                 String   @map("payroll_run_id") @db.Uuid
+  revisionId                   String   @map("revision_id") @db.Uuid
+  revisionNumber               Int      @map("revision_number")
+  employeeId                   String   @map("employee_id") @db.Uuid
+  employeeCode                 String   @map("employee_code")
+  employeeName                 String   @map("employee_name")
+  workplaceId                  String   @map("workplace_id") @db.Uuid
+  workplaceName                String   @map("workplace_name")
+  departmentName               String?  @map("department_name")
+  currency                     String   @db.Char(3)
+  periodStart                  DateTime @map("period_start") @db.Date
+  periodEnd                    DateTime @map("period_end") @db.Date
+  rateSummary                  String   @map("rate_summary")
+  periodCalendarDays           Int      @map("period_calendar_days")
+  eligibleDays                 Int      @map("eligible_days")
+  regularMinutesTotal          Int      @map("regular_minutes_total")
+  approvedOvertimeMinutesTotal Int      @map("approved_overtime_minutes_total")
+  paidLeaveHundredths          Int      @default(0) @map("paid_leave_hundredths")
+  unpaidLeaveHundredths        Int      @default(0) @map("unpaid_leave_hundredths")
+  earnedMinor                  BigInt   @map("earned_minor")
+  adjustmentsNetMinor          BigInt   @map("adjustments_net_minor")
+  additionsMinor               BigInt   @map("additions_minor")
+  deductionsMinor              BigInt   @map("deductions_minor")
+  advanceRepaymentsMinor       BigInt   @map("advance_repayments_minor")
+  advancesDisbursedMinor       BigInt   @map("advances_disbursed_minor")
+  advanceOutstandingMinor      BigInt   @map("advance_outstanding_minor")
+  netPayableMinor              BigInt   @map("net_payable_minor")
+  paymentsAtCloseMinor         BigInt   @map("payments_at_close_minor")
+  remainingDuesAtCloseMinor    BigInt   @map("remaining_dues_at_close_minor")
+  linesSnapshot                Json     @map("lines_snapshot")
+  ratesSnapshot                Json     @map("rates_snapshot")
+  inputsTraceSnapshot          Json     @map("inputs_trace_snapshot")
+  createdAt                    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  payrollRun   PayrollRun         @relation(fields: [organizationId, payrollRunId], references: [organizationId, id], onDelete: Restrict)
+  revision     PayrollRunRevision @relation(fields: [organizationId, revisionId], references: [organizationId, id], onDelete: Restrict)
+  employee     Employee           @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+  workplace    Workplace          @relation(fields: [organizationId, workplaceId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, id], map: "payroll_statements_org_id_id_key")
+  @@unique([organizationId, revisionId, employeeId], map: "payroll_statements_org_rev_emp_key")
+  @@index([organizationId, employeeId, periodStart(sort: Desc)], map: "payroll_statements_org_emp_period_idx")
+  @@map("payroll_statements")
+}
+
+/// Controlled post-close payroll corrections (later-period adjustment or reopened revision) (Phase 10).
+model PayrollCorrection {
+  id                String                  @id @default(uuid()) @db.Uuid
+  organizationId    String                  @map("organization_id") @db.Uuid
+  payrollRunId      String                  @map("payroll_run_id") @db.Uuid
+  baseRevisionId    String                  @map("base_revision_id") @db.Uuid
+  newRevisionId     String?                 @map("new_revision_id") @db.Uuid
+  employeeId        String?                 @map("employee_id") @db.Uuid
+  correctionMode    PayrollCorrectionMode   @map("correction_mode")
+  status            PayrollCorrectionStatus @default(APPLIED)
+  entryType         FinancialEntryType?     @map("entry_type")
+  amountMinor       BigInt?                 @map("amount_minor")
+  currency          String?                 @db.Char(3)
+  targetPeriodStart DateTime?               @map("target_period_start") @db.Date
+  targetPeriodEnd   DateTime?               @map("target_period_end") @db.Date
+  ledgerEntryId     String?                 @map("ledger_entry_id") @db.Uuid
+  reason            String
+  createdByUserId   String?                 @map("created_by_user_id") @db.Uuid
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  payrollRun   PayrollRun          @relation(fields: [organizationId, payrollRunId], references: [organizationId, id], onDelete: Restrict)
+  baseRevision PayrollRunRevision  @relation("CorrectionBaseRevision", fields: [organizationId, baseRevisionId], references: [organizationId, id], onDelete: Restrict)
+  newRevision  PayrollRunRevision? @relation("CorrectionNewRevision", fields: [organizationId, newRevisionId], references: [organizationId, id], onDelete: Restrict)
+  employee     Employee?           @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Restrict)
+  createdBy    UserAccount?        @relation("PayrollCorrectionActor", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, payrollRunId, createdAt(sort: Desc)], map: "payroll_corrections_org_run_idx")
+  @@map("payroll_corrections")
 }

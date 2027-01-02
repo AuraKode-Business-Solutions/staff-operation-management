@@ -190,7 +190,7 @@ test("Phase 9 E2E: mid-month rate change, idempotent ledger, pay preview, and ro
   expect(previewJson.summary.totalRemainingDuesMinor).toBe("1845000");
 
   // Open /payroll UI and verify tabs render live figures
-  await ownerPage.goto("/payroll");
+  await ownerPage.goto("/payroll?tab=preview");
   await ownerPage.getByLabel("Period start").fill("2027-01-01");
   await ownerPage.getByLabel("Period end").fill("2027-01-31");
   await ownerPage.getByRole("button", { name: "Run preview" }).click();
@@ -201,7 +201,7 @@ test("Phase 9 E2E: mid-month rate change, idempotent ledger, pay preview, and ro
   await ownerPage.getByRole("tab", { name: /Pay rates/i }).click();
   await expect(ownerPage.getByText(/Mid-month raise/i)).toBeVisible();
 
-  await ownerPage.getByRole("tab", { name: /Employee ledger/i }).click();
+  await ownerPage.getByRole("tab", { name: /^Ledger/i }).click();
   await expect(ownerPage.getByRole("cell", { name: "Travel claim" })).toBeVisible();
 
   await ownerCtx.close();
